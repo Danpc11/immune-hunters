@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Corridas largas en un servidor sin gestor de colas.
 #
-# Uso:  bash cluster/correr.sh mecanismos|fases|sobol|barrido  [hilos]
+# Uso:  bash cluster/correr.sh mecanismos|fases|sobol|barrido|calibrar|signos  [hilos]
 #
 # Todo corre en un solo proceso que reparte el trabajo entre workers, así que no hace falta
 # SLURM ni particionar en tareas. Las corridas escriben incrementalmente y se reanudan, de
@@ -56,7 +56,22 @@ case "$QUE" in
       --seeds 20 --generations 60 --jobs "$NUCLEOS" \
       --out data/barrido.csv --champions data/campeones.jsonl
     ;;
-  *) echo "Opción desconocida: $QUE (mecanismos|fases|sobol|barrido)"; exit 1 ;;
+  signos)
+    # Validaciones de signo contra resultados publicados. Sale con código 1 si alguna va en
+    # contra, así que es la compuerta antes de dar por buena una corrida.
+    node analysis/signos.mjs --seeds 8 --generations 20 --last 6 --jobs "$NUCLEOS" \
+      --out analysis/signos.csv
+    ;;
+  calibrar)
+    # Barrera estromal del preset de PDAC contra imagen humana. Repertorio congelado y tejido
+    # continuo con rondas de quema: lo que se compara con la imagen es el estado estacionario.
+    node analysis/calibrar.mjs \
+      --diseno lhs --n 384 --seeds 3 --quema 10 --conservar 6 \
+      --jobs "$NUCLEOS" --out analysis/calibracion.csv --resume
+    python3 analysis/calibrar_score.py analysis/calibracion.csv \
+      --objetivos analysis/objetivos_pdac.json --outdir analysis/figs
+    ;;
+  *) echo "Opción desconocida: $QUE (mecanismos|fases|sobol|barrido|calibrar|signos)"; exit 1 ;;
 esac
 
 echo "== listo · $(date -Is) =="

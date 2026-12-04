@@ -72,6 +72,12 @@ if (part === "estroma" || part === "todo") {
   console.log("y HALO-301, JCO 2020 (PEGPH20 no mejoró supervivencia)\n");
   console.log("condición".padEnd(28) + "lisis/d".padStart(9) + "tumor".padStart(8)
     + "disem".padStart(8) + "MMP".padStart(7));
+  // evolve:0 en TODOS los brazos, el de control incluido. Antes esta comparación corría con el
+  // repertorio libre, en contra de la regla del propio proyecto: un paciente no evoluciona su
+  // repertorio durante la terapia, así que dejarlo evolucionar sobreestima la adaptación y
+  // puede invertir el signo de la intervención. El veredicto con semillas pareadas está en
+  // analysis/signos.mjs; esta tabla es descriptiva.
+  console.log("(repertorio congelado en los cuatro brazos; el veredicto está en signos.mjs)\n");
   const conds = [
     ["estroma intacto", {}],
     ["depleción −50%", {stroma: .45, xlink: .40, caf: .42}],
@@ -79,7 +85,7 @@ if (part === "estroma" || part === "todo") {
     ["fibras radiales TACS-3", {tacs: .85}],
   ];
   for (const [lbl, pr] of conds) {
-    const r = arm("pdac", pr);
+    const r = arm("pdac", {...pr, evolve: 0});
     console.log(lbl.padEnd(28) + r.kills_per_ctl_day.toFixed(2).padStart(9)
       + r.tumor.toFixed(0).padStart(8) + r.disseminated.toFixed(0).padStart(8)
       + r.mmp.toFixed(2).padStart(7));

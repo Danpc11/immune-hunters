@@ -37,15 +37,27 @@ const R_DIV=5.9,R_GROW=0.0100;     // radio de división y crecimiento por paso 
 const PX_PER_TICK=TICK_S/60;                       // µm/min → px por paso
 
 const PRESETS={
+  // La arquitectura es parte del preset, no un detalle de implementación: lo que distingue al
+  // PDAC del melanoma no es sólo cuánto colágeno hay, sino que el epitelio tumoral está
+  // fragmentado en glándulas pequeñas dispersas en estroma en vez de formar una masa.
+  //
+  // `cap` va con la arquitectura y no al revés. El tope de 620 venía del modelo de masa única;
+  // con nidos sembrados se le queda grande por un factor de dos y medio, y en régimen continuo
+  // esa holgura se gasta en que las glándulas crezcan hasta fusionarse, que es exactamente lo
+  // que la arquitectura trata de evitar. Cada preset lleva ahora la capacidad de carga que
+  // corresponde a lo que siembra (pdac 228 células, tnbc 260, mel 312).
   pdac:{stroma:.90,caf:.85,vessel:.30,mhcLoss:.28,antigen:.40,pdl1:.35,tgf:.85,treg:.80,
-    doublingH:72,tacs:.15,xlink:.80,icaf:.55,confine:.70,vesselIn:.12,
-    note:"Colágeno denso y entrecruzado, fibras alineadas en cápsula, CAFs abundantes con programa iCAF fuerte (CXCL12), pocos vasos comprimidos por estrés sólido."},
+    doublingH:72,tacs:.15,xlink:.80,icaf:.55,confine:.70,vesselIn:0,
+    nidos:7,nidoUm:90,separaUm:40,lesionUm:240,mvd:28,macro:1.0,cap:300,
+    note:"Glándulas pequeñas dispersas en estroma desmoplásico denso y entrecruzado, fibras en cápsula, CAFs abundantes con programa iCAF fuerte (CXCL12), vasos fuera del nido y comprimidos por estrés sólido."},
   tnbc:{stroma:.45,caf:.40,vessel:.70,mhcLoss:.22,antigen:.68,pdl1:.70,tgf:.45,treg:.55,
-    doublingH:40,tacs:.55,xlink:.45,icaf:.40,confine:.40,vesselIn:.35,
-    note:"Proliferativo y bien irrigado, fibras más radiales: la barrera principal es el agotamiento, no el acceso."},
+    doublingH:40,tacs:.55,xlink:.45,icaf:.40,confine:.40,vesselIn:.25,
+    nidos:3,nidoUm:150,separaUm:30,lesionUm:200,mvd:45,macro:0.5,cap:420,
+    note:"Proliferativo y bien irrigado, nidos grandes y pocos, fibras más radiales: la barrera principal es el agotamiento, no el acceso."},
   mel:{stroma:.18,caf:.15,vessel:.80,mhcLoss:.18,antigen:.95,pdl1:.55,tgf:.22,treg:.40,
-    doublingH:48,tacs:.60,xlink:.20,icaf:.25,confine:.20,vesselIn:.45,
-    note:"Muy antigénico, poco estroma y bien irrigado: el caso caliente, control positivo."}
+    doublingH:48,tacs:.60,xlink:.20,icaf:.25,confine:.20,vesselIn:.40,
+    nidos:2,nidoUm:190,separaUm:25,lesionUm:170,mvd:55,macro:0.25,cap:480,
+    note:"Muy antigénico, poco estroma, masa casi confluente y bien irrigada: el caso caliente, control positivo."}
 };
 const SL=[
   ["stroma","Colágeno",0,1,.01,v=>v.toFixed(2)],
@@ -78,12 +90,53 @@ let P=Object.assign({cap:620,genTicks:2300,memory:1,memBonus:1,agLoss:0.0050,
   // (un vaso comprimido por estrés sólido recluta menos), de la quimiocina local y de la
   // activación endotelial por IFN-γ. La densidad de linfocitos deja de ser un parámetro y
   // pasa a ser un resultado, que además es medible en imagen.
+  /* Arquitectura del tejido. El PDAC convencional son glándulas infiltrantes de menos de
+   * 500 µm embebidas en un estroma que ocupa el 40–80% del área; la masa confluente única que
+   * había antes englobaba su propia vasculatura y hacía imposible la exclusión. */
+  nidos:7,           // número de nidos tumorales sembrados en la lesión
+  nidoUm:90,         // diámetro medio del nido, µm (se dispersa ±30% por nido)
+  separaUm:40,       // separación mínima entre bordes de nidos: la banda estromal a cruzar
+  lesionUm:240,      // radio de la lesión dentro del cual se dispersan los nidos, µm
+  // Densidad microvascular, vasos/mm². PDAC resecado: 21–54 vasos/mm² por recuento de
+  // microvasos CD34 (n=49). El número de vasos del campo sale de esta densidad por el área,
+  // no de un entero elegido a mano.
+  mvd:28,
+  // Distancia mínima entre un vaso y el borde de cualquier nido, µm. En PDAC los vasos quedan
+  // en el estroma desmoplásico, comprimidos y separados del epitelio tumoral.
+  vesselClearUm:18,
+  // Macrófagos perivasculares que retienen linfocitos (Peranzoni 2018). 0 = ninguno, que es el
+  // brazo de control equivalente a depletar con anti-CSF1R.
+  macro:1.0,
+  // Probabilidad por paso de que un linfocito en contacto con un macrófago quede retenido, y
+  // duración media de esa retención en minutos. La evidencia describe las interacciones como
+  // "de larga duración" pero no da minutos: estos dos son parámetros libres, a calibrar.
+  macroCapt:0.040,macroMin:25,
   vesselIn:0.35,     // fracción de vasos intratumorales, los que el estrés puede colapsar
   recruit:0.022,     // escala de la tasa de extravasación por vaso y por paso
   // Anergia endotelial: los vasos intratumorales expresan menos moléculas de adhesión
   // (ICAM-1, VCAM-1) bajo VEGF, y el IFN-γ la revierte (Griffioen et al., Cancer Res 1996).
   // 0 = sin anergia; 1 = el vaso intratumoral no recluta salvo con IFN-γ local.
   anergy:0.70,
+  // Un vaso a esta distancia del borde tumoral o dentro (µm) cuenta como cooptado y anérgico.
+  // Negativo desactiva la cooptación: sólo los vasos intratumorales de origen son anérgicos.
+  cooptUm:10,
+  // Vida del efector en el tejido con escala propia, en horas: además del gasto energético,
+  // cada linfocito muere o sale del tejido con tasa 1/lifeH. 0 = sólo el gasto energético.
+  // Con tejido continuo fija el estado estacionario entre influjo y pérdida.
+  lifeH:0,
+  // Desprendimiento: tras dwellMin minutos en sinapsis sin un golpe lítico, el linfocito se
+  // suelta, gira y durante refractMin minutos no vuelve a detenerse por contacto. Las sinapsis
+  // no cognadas o sin éxito duran minutos, no horas. 0 = sin desprendimiento.
+  dwellMin:0,refractMin:15,
+  // Ventana de seguimiento del cruce del estroma, en horas: un linfocito que entró lejos del
+  // tumor cuenta como no-cruzador una vez transcurrida esta ventana sin contacto. Fija qué
+  // significa cross_frac, y debe igualar la ventana de la medición con la que se compara.
+  // 0 = la duración de la ronda.
+  crossWindowH:0,
+  // En colágeno la guía por contacto anula la quimiotaxis: los linfocitos activados migran en
+  // colágeno pero dejan de seguir el gradiente de quimiocina (Hartmann 2014). El sesgo
+  // quimiotáctico se multiplica por 1 − guideChemo·ecm. 0 = quimiotaxis independiente de la matriz.
+  guideChemo:0,
   nSeed:8,           // efectores presentes al inicio de la ronda
   maxAgents:150,     // tope por costo de cómputo; si se satura, la densidad queda censurada
   burn:0.35,         // escala del gasto energético del linfocito
@@ -94,6 +147,19 @@ let P=Object.assign({cap:620,genTicks:2300,memory:1,memBonus:1,agLoss:0.0050,
   // difuso que rodeaba todos los vasos, de modo que el estroma dejaba de existir como barrera.
   goOrGrow:1,metRate:0.0020,
   pressCrit:1.0,     // presión por encima de la cual una célula tumoral deja de dividirse
+  // Tensión de fluencia de la matriz: fuerza por debajo de la cual el estroma resiste el
+  // desplazamiento de una célula sin ceder, escalada por densidad y entrecruzado. Es lo que
+  // confina la glándula y permite que la presión llegue al crítico de inhibición por contacto.
+  ecmYield:0.35,
+  // Resistencia de matriz (densidad × entrecruzado) por encima de la cual la célula tumoral no
+  // consigue sitio para colocar a su hija. Es lo que confina la glándula frente a la expansión
+  // por mitosis. Subirlo deja crecer la masa; bajarlo congela el nido en su tamaño sembrado.
+  ecmBlock:0.45,
+  // Membrana basal periglandular: probabilidad de que el borde de la glándula rechace a un
+  // linfocito que intenta entrar, antes de descontar su proteólisis. 0 = sin membrana (el
+  // comportamiento anterior), 1 = sólo entra quien tiene mmp alta. Es el único mecanismo
+  // probado que actúa sobre la ENTRADA al nido y no sobre el tránsito por el estroma.
+  bm:0,
   soft0:0.30,glyco0:0.20,   // rasgos mecánicos iniciales del tumor
   wHealthy:3,        // peso del daño al epitelio sano en la aptitud, explícito y barrible
   cxcr4block:0,      // 1 = bloqueo tipo AMD3100: anula la retención por CXCL12
@@ -131,9 +197,15 @@ const S={
   tgf:new Float32Array(NG),ifng:new Float32Array(NG),oxy:new Float32Array(NG),
   perf:new Float32Array(NG),stress:new Float32Array(NG),supp:new Float32Array(NG),
   fibA:new Float32Array(NG),fibS:new Float32Array(NG),
+  dnido:new Float32Array(NG),      // µm al borde del nido sembrado más cercano (negativo dentro)
   tmp:new Float32Array(NG),
-  cells:[],cafs:[],vessels:[],agents:[],tregs:[],fade:[],seed:null,relapse:false,snapshot:null,
+  cells:[],cafs:[],vessels:[],agents:[],tregs:[],macs:[],nidos:[],fade:[],
+  seed:null,relapse:false,snapshot:null,
   memory:[],disseminated:0,
+  // Cohorte de cruce: un registro por linfocito que entró lejos del tumor, que sobrevive a su
+  // muerte. Sin esto el cruce se medía sólo sobre los agentes vivos al cierre de la ronda, y
+  // los que murieron sin llegar desaparecían del denominador.
+  cohorte:[],
   bk:Array.from({length:BX*BY},()=>[]),
   tick:0,gen:0,hist:[],genomes:null,champ:null,comp0:null
 };
@@ -244,18 +316,39 @@ function makeAgent(g,vessel){
   const m=memMatch(g.mem,S.comp0||{noag:0,loss:0,mhc:MHC0})*(P.memBonus??1);
   let p;
   if(m>0&&rng()<m){origen="residente"; // memoria residente: ya está en el tejido
-    const a0=rng()*6.283,r=95+rng()*70;
+    const a0=rng()*6.283,r=P.lesionUm*(0.35+0.65*rng());
     p={x:clamp(W/2+r*Math.cos(a0),5,W-5),y:clamp(H/2+r*Math.sin(a0),5,H-5)};
   }else if(vessel){origen=vessel.intra?"intratumoral":"periferico";
     const a1=rng()*6.283,r1=vessel.r*rng();
     p={x:clamp(vessel.x+r1*Math.cos(a1),5,W-5),y:clamp(vessel.y+r1*Math.sin(a1),5,H-5)};
   }else p=spawnPoint();
-  return {g,x:p.x,y:p.y,h:rng()*6.283,e:1,ex:0,eng:0,tgt:null,
+  const a={g,x:p.x,y:p.y,h:rng()*6.283,e:1,ex:0,eng:0,tgt:null,
     kills:0,hits:0,hk:0,aliveTicks:0,dead:false,out:new Float32Array(NOUT),
     ctx:new Float32Array(NREC),                  // memoria de trabajo, se realimenta cada paso
     mem:m,origen,                                // 0 = naíf; >0 = respuesta secundaria
+    born:S.T||0,tFirst:null,                     // paso de llegada y del primer contacto tumoral
+    d0:S.sd?S.sd[gi(p.x,p.y)]:null,              // µm al borde tumoral al llegar
+    fail:0,refr:0,held:0,                        // sinapsis sin golpe, refractario y retención
     ks_n:0,ks_ag:0,ks_mhc:0,                     // fenotipo de lo que va lisando
+    rec:null,                                    // su registro en la cohorte de cruce
     auto:0.42*(1-g.pd1)*(1-g.pd1),trail:[]};
+  // Entra en la cohorte de cruce el que llega a más de CROSS_D0 µm del borde: su destino se
+  // registra fuera del agente, de modo que muera o no, sigue contando en el denominador.
+  if(a.d0!==null&&a.d0!==undefined&&a.d0>CROSS_D0){
+    // x0,y0 permiten separar al linfocito que camina hasta el tumor del que espera a que el
+    // tumor lo alcance: si el desplazamiento propio es mucho menor que d0, lo que se movió fue
+    // el borde. Sin esa separación el tiempo de cruce mide invasión, no migración.
+    a.rec={t0:a.born,d0:a.d0,x0:a.x,y0:a.y,tc:null,desp:null,tEnd:null};
+    S.cohorte.push(a.rec);
+  }
+  return a;
+}
+const CROSS_D0=30;        // µm al borde tumoral que definen "lejos" al entrar
+const CROSS_RONDAS=3;     // rondas que conserva la ventana móvil de la cohorte
+/** Cierra el registro de cruce de un linfocito que muere o sale del tejido. */
+function matarAgente(a){
+  a.e=0;a.dead=true;
+  if(a.rec&&a.rec.tEnd===null)a.rec.tEnd=S.T||0;
 }
 // MHC-I: mhcGene irreversible (escape genético); mhc = nivel presentado, inducible por IFN-γ
 const MHC0=0.75;   // presentación basal de MHC-I sin IFN-γ
@@ -271,60 +364,112 @@ const newCancer=(x,y,mhcGene,ag,pdl1g,soft=0.3,glyco=0.2)=>({k:1,x,y,
 
 /* ===================== Inicialización ===================== */
 function initWorld(){
+  S.sd=null;            // el campo de distancia al tumor es del tejido anterior
   P=Object.assign({},Pnext);
-  const cx=W/2,cy=H/2,R=70;
-  S.cells=[];S.cafs=[];S.vessels=[];S.tregs=[];S.fade=[];S.tick=0;S.disseminated=0;S.snapshot=null;
+  const cx=W/2,cy=H/2;
+  S.cells=[];S.cafs=[];S.vessels=[];S.tregs=[];S.macs=[];S.fade=[];
+  S.tick=0;S.disseminated=0;S.snapshot=null;
+  S.cohorte=[];         // tejido nuevo: la cohorte de cruce del anterior no aplica
 
-  // vasos: periferia irrigada, núcleo hipovascular
-  // Una fracción de los vasos es intratumoral. Importa porque son los únicos que el estrés
-  // sólido puede colapsar: con toda la vasculatura peritumoral, la compresión no tiene por
-  // dónde excluir inmunidad, y el PDAC es hipovascular en parte por ese colapso.
-  const nv=Math.round(4+10*P.vessel);
+  /* ---------- Arquitectura: nidos discretos embebidos en estroma ----------
+   * El PDAC convencional son glándulas infiltrantes de menos de 500 µm —decenas a ~200 µm en
+   * la mayoría de los casos; la variante de conducto grande es <10% de los PDAC— dispersas en
+   * un estroma que ocupa el 40–80% del área del tejido. No es una masa confluente.
+   *
+   * La diferencia no es cosmética. Con una masa única el tumor crece hasta englobar su propia
+   * vasculatura, el linfocito se deposita dentro del nido y no queda estroma que cruzar: el
+   * compartimento de 50–150 µm quedaba vacío porque nadie lo habitaba, no porque nadie lo
+   * atravesara, y ningún parámetro de movilidad podía producir exclusión. Con nidos separados
+   * por bandas de estroma, el linfocito aterriza en el estroma y la barrera tiene dónde actuar.
+   */
+  const LES=P.lesionUm, RN=P.nidoUm/2;       // radio de la lesión y radio de cada nido
+  const nidos=[];
+  for(let i=0,intentos=0;i<P.nidos&&intentos<600;intentos++){
+    const a=rng()*6.283,r=LES*Math.sqrt(rng());
+    const x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);
+    const rn=RN*(0.7+0.6*rng());     // dispersión de tamaños, como en la histología
+    if(x<rn+25||x>W-rn-25||y<rn+25||y>H-rn-25)continue;
+    // separación mínima entre bordes: es la banda estromal que el linfocito tendrá que cruzar
+    if(nidos.some(n=>Math.hypot(n.x-x,n.y-y)<n.r+rn+P.separaUm))continue;
+    nidos.push({x,y,r:rn});i++;
+  }
+  if(!nidos.length)nidos.push({x:cx,y:cy,r:RN});
+  S.nidos=nidos;
+  /** Distancia al borde del nido más cercano (negativa dentro de un nido). */
+  const dNido=(x,y)=>{let m=1e9;for(const n of nidos)m=Math.min(m,Math.hypot(x-n.x,y-n.y)-n.r);return m;};
+  /** Ángulo radial respecto al nido más cercano: la cápsula se orienta nido por nido. */
+  const aNido=(x,y)=>{let m=1e9,b=nidos[0];
+    for(const n of nidos){const d=Math.hypot(x-n.x,y-n.y)-n.r;if(d<m){m=d;b=n;}}
+    return Math.atan2(y-b.y,x-b.x);};
+
+  /* ---------- Vasos: en el estroma, nunca dentro del nido ----------
+   * La densidad microvascular sale de MVD medida en PDAC resecado (21–54 vasos/mm² por CD34),
+   * así que el número de vasos ya no es un entero arbitrario sino el área del campo por una
+   * densidad citable. Y se alojan a `vesselClearUm` del borde de cualquier nido: en PDAC los
+   * vasos quedan comprimidos en el estroma desmoplásico, separados del epitelio tumoral.
+   * `vesselIn` conserva la fracción que sí nace intratumoral, para poder barrerla.
+   */
+  const nv=Math.max(1,Math.round(P.mvd*(W*H)/1e6*(0.4+1.2*P.vessel)));
   const nIn=Math.round(nv*P.vesselIn);
   for(let i=0;i<nv;i++){
-    const a=rng()*6.283;
-    let d;
-    if(i<nIn)d=12+rng()*(R-18);                    // dentro del nido
-    else{
-      // Peritumorales: pegados al margen, que es donde de verdad está la vasculatura que
-      // recluta. Antes quedaban a 240–300 µm, con quimiocina casi nula, y el reclutamiento
-      // acababa dominado por el único vaso intratumoral.
-      d=R+95+rng()*95;                              // en el estroma externo
-      if(rng()<0.2)d=R+200+rng()*90;         // algunos más lejanos
+    let x=0,y=0,ok=false;
+    for(let t=0;t<200&&!ok;t++){
+      const a=rng()*6.283,r=(LES+170)*Math.sqrt(rng());
+      x=clamp(cx+r*Math.cos(a),20,W-20);y=clamp(cy+r*Math.sin(a),20,H-20);
+      const d=dNido(x,y);
+      ok=i<nIn?d<-6:d>P.vesselClearUm;
     }
-    S.vessels.push({x:clamp(cx+d*Math.cos(a),20,W-20),y:clamp(cy+d*Math.sin(a),20,H-20),
-      r:(i<nIn?6:9)+rng()*7,intra:i<nIn});
+    S.vessels.push({x,y,r:(i<nIn?6:9)+rng()*7,intra:i<nIn});
   }
-  // CAFs en la corona desmoplásica, con estado myCAF↔iCAF
+  /* ---------- CAFs: en el estroma entre los nidos ---------- */
   const nc=Math.round(110*P.caf);
   for(let i=0;i<nc;i++){
-    const a=rng()*6.283,r=R+10+rng()*70;
-    S.cafs.push({x:clamp(cx+r*Math.cos(a),4,W-4),y:clamp(cy+r*Math.sin(a),4,H-4),
-      ph:rng()*6.283,
+    let x=0,y=0;
+    for(let t=0;t<60;t++){
+      const a=rng()*6.283,r=(LES+90)*Math.sqrt(rng());
+      x=clamp(cx+r*Math.cos(a),4,W-4);y=clamp(cy+r*Math.sin(a),4,H-4);
+      if(dNido(x,y)>2)break;
+    }
+    S.cafs.push({x,y,ph:rng()*6.283,
       my:clamp(1-P.icaf+gauss()*0.15,0,1)});      // 1 = myCAF (colágeno), 0 = iCAF (CXCL12)
   }
-  // matriz: densidad, entrecruzado y orientación de fibras
-  // tacs=0 → fibras tangenciales al nido (cápsula tipo TACS-2, atrapan al linfocito dando vueltas)
-  // tacs=1 → fibras radiales (tipo TACS-3, autopistas que entran y salen del nido)
+  /* ---------- Macrófagos perivasculares ----------
+   * Peranzoni 2018 (PNAS): en el estroma de carcinoma humano los macrófagos retienen a las CD8
+   * con interacciones de larga duración, y depletarlos (anti-CSF1R) restaura la migración y la
+   * entrada a los nidos. Se siembran junto a los vasos, que es donde se describen.
+   */
+  const nm=Math.round(P.macro*S.vessels.length*3);
+  for(let i=0;i<nm;i++){
+    const v=S.vessels[rng()*S.vessels.length|0];
+    const a=rng()*6.283,r=10+rng()*55;
+    S.macs.push({x:clamp(v.x+r*Math.cos(a),5,W-5),y:clamp(v.y+r*Math.sin(a),5,H-5),
+      h:rng()*6.283});
+  }
+  /* ---------- Matriz: densa en el estroma, laxa dentro de los nidos ----------
+   * tacs=0 → fibras tangenciales al nido (cápsula tipo TACS-2, atrapan al linfocito dando vueltas)
+   * tacs=1 → fibras radiales (tipo TACS-3, autopistas que entran y salen del nido)
+   * La orientación se toma respecto al nido más cercano, así que cada nido lleva su cápsula.
+   */
   for(let jj=0;jj<GY;jj++)for(let ii=0;ii<GX;ii++){
-    const x=(ii+.5)*G,y=(jj+.5)*G,dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy)||1;
-    // El estroma desmoplásico es un compartimento ancho con los nidos embebidos, no una
-    // cáscara delgada: con la banda estrecha anterior el linfocito cruzaba 20–40 µm y la
-    // barrera no podía excluir a nadie.
-    const ring=Math.exp(-(((d-R-75)/85)**2));
-    const v=clamp(P.stroma*(d<R?0.40+0.60*ring:ring)+0.04*rng(),0,1);
-    const k=jj*GX+ii;
-    S.ecm[k]=v;S.ecm0[k]=v;S.ecmBase[k]=v;S.xl[k]=clamp(P.xlink*ring+0.05,0,1);
-    const rad=Math.atan2(dy,dx), tan=rad+Math.PI/2;
-    S.fibA[k]=P.tacs>rng()?rad:tan;                 // mezcla radial/tangencial
-    S.fibS[k]=clamp(ring*(0.35+0.65*P.xlink),0,1);          // anisotropía donde hay cápsula
+    const x=(ii+.5)*G,y=(jj+.5)*G,k=jj*GX+ii;
+    const dn=dNido(x,y);                                   // <0 dentro de un nido
+    const dl=Math.hypot(x-cx,y-cy)-LES;                    // fuera de la lesión
+    // dentro del nido la matriz es laxa; el máximo está en la banda pericápsula y decae fuera
+    const banda=dn<0?0.25:Math.exp(-((Math.max(0,dl)/110)**2));
+    const v=clamp(P.stroma*banda+0.04*rng(),0,1);
+    S.ecm[k]=v;S.ecm0[k]=v;S.ecmBase[k]=v;
+    S.xl[k]=clamp(P.xlink*banda+0.05,0,1);
+    S.dnido[k]=dn;                                         // lo reusa la perfusión
+    const rad=aNido(x,y), tan=rad+Math.PI/2;
+    S.fibA[k]=P.tacs>rng()?rad:tan;
+    // anisotropía máxima pegada al borde del nido, que es donde está la cápsula alineada
+    S.fibS[k]=clamp(Math.exp(-((Math.max(0,dn)/60)**2))*banda*(0.35+0.65*P.xlink),0,1);
     S.chemo[k]=0;S.cxcl12[k]=0;S.tgf[k]=0;S.ifng[k]=0;S.supp[k]=0;S.stress[k]=0;
   }
   computePerfusion();
-  // nido tumoral: recidiva desde clones residuales, o lesión nueva
+  /* ---------- Células tumorales: una población por nido ---------- */
   S.relapse=!!(S.seed&&S.seed.length>=5);
-  for(let n=0;n<85;n++){
-    const a=rng()*6.283,r=R*Math.sqrt(rng());
+  const nuevaCelula=(x,y)=>{
     let mg,ag,pd,sf,gl;
     if(S.relapse){
       const s0=S.seed[rng()*S.seed.length|0];
@@ -334,36 +479,47 @@ function initWorld(){
       sf=clamp(s0.soft+gauss()*0.05,0,1);gl=clamp(s0.glyco+gauss()*0.05,0,1);
     }else{mg=rng()>P.mhcLoss; ag=rng()<P.antigen; pd=clamp(P.pdl1+gauss()*0.12,0,1);
       sf=clamp(P.soft0+gauss()*0.08,0,1);gl=clamp(P.glyco0+gauss()*0.08,0,1);}
-    S.cells.push(newCancer(cx+r*Math.cos(a),cy+r*Math.sin(a),mg,ag,pd,sf,gl));
+    return newCancer(x,y,mg,ag,pd,sf,gl);
+  };
+  const DENS=0.0055;            // células por µm², la densidad de empaquetado del nido original
+  for(const n of nidos){
+    const cuantas=Math.max(6,Math.round(DENS*Math.PI*n.r*n.r));
+    for(let i=0;i<cuantas;i++){
+      const a=rng()*6.283,r=n.r*Math.sqrt(rng());
+      S.cells.push(nuevaCelula(n.x+r*Math.cos(a),n.y+r*Math.sin(a)));
+    }
   }
+  /* ---------- Epitelio sano: fuera de la lesión ---------- */
   let n=0;while(n<300){
     const x=12+rng()*(W-24),y=12+rng()*(H-24);
-    if(Math.hypot(x-cx,y-cy)<R+55)continue;
+    if(Math.hypot(x-cx,y-cy)<LES+45)continue;
     S.cells.push({k:0,x,y,mhcGene:true,mhc:1,ag:false,pdl1:0,pdl1g:0,soft:0.3,glyco:0,
       r:4.5,fx:0,fy:0,press:0,alive:true,dy:0,dmg:0});n++;
   }
   const nt=Math.round(NTREG*P.treg*1.3);
   for(let i=0;i<nt;i++){
-    const a=rng()*6.283,r=R+rng()*80;
-    S.tregs.push({x:cx+r*Math.cos(a),y:cy+r*Math.sin(a),h:rng()*6.283});
+    const a=rng()*6.283,r=LES*Math.sqrt(rng());
+    S.tregs.push({x:clamp(cx+r*Math.cos(a),5,W-5),y:clamp(cy+r*Math.sin(a),5,H-5),
+      h:rng()*6.283});
   }
   if(!S.genomes)S.genomes=Array.from({length:POP},newGenome);
   S.comp0=composition();
-  S.deck=null;
+  S.deck=null;S.recIn=0;S.recOut=0;
   S.agents=Array.from({length:Math.max(1,P.nSeed)},()=>makeAgent(pickClone()));
   for(let t=0;t<500;t++)updateFields();
 }
 /** Perfusión = vasos, menos la compresión por estrés sólido. De ahí sale el oxígeno. */
 function computePerfusion(){
-  const cx=W/2,cy=H/2,R=70;
   for(let jj=0;jj<GY;jj++)for(let ii=0;ii<GX;ii++){
     const x=(ii+.5)*G,y=(jj+.5)*G,k=jj*GX+ii;let o=0;
     for(const v of S.vessels)o=Math.max(o,Math.exp(-(((x-v.x)**2+(y-v.y)**2)/(2*130*130))));
     // estrés sólido comprime la luz vascular: el mecanismo por el que el estroma asfixia al tumor
     const comp=1/(1+2.2*S.stress[k]);
     S.perf[k]=o*comp;
-    const d=Math.hypot(x-cx,y-cy);
-    S.oxy[k]=clamp(0.18+0.82*S.perf[k]*(d<R?0.40:1),0,1);
+    // El interior del nido consume y está lejos del vaso: la hipoxia es por nido, no un núcleo
+    // único en el centro del campo, que es lo que suponía la geometría anterior.
+    const dn=S.dnido?S.dnido[k]:1e9;
+    S.oxy[k]=clamp(0.18+0.82*S.perf[k]*(dn<0?0.40:1),0,1);
   }
 }
 function composition(){
@@ -444,11 +600,26 @@ function stepMechanics(dt){
   }
   for(const c of S.cells){
     if(!c.alive||c.dy)continue;
-    // La matriz resiste el desplazamiento. Sin este término las células se separaban libremente,
-    // la presión se relajaba sola y el estrés sólido nunca llegaba a comprimir nada.
+    /* La matriz no sólo amortigua: resiste hasta un umbral. Con amortiguamiento puro la célula
+     * siempre acaba desplazándose, sólo que despacio, y en una ronda larga el nido se expandía
+     * hasta fusionarse con sus vecinos: la presión se relajaba sola, nunca llegaba al crítico
+     * de inhibición por contacto (medido: p90 de 0.48 contra un crítico de 1.0) y la
+     * arquitectura glandular se perdía. Una matriz fibrosa entrecruzada tiene tensión de
+     * fluencia: por debajo de ella aguanta, y sólo el exceso de fuerza desplaza a la célula.
+     * Eso es lo que mantiene la glándula confinada y hace que la presión se acumule dentro.
+     *
+     * No bloquea la vía de escape: la célula invasiva se mueve por su propio rumbo guiado por
+     * fibra (go-or-grow), no por este término, así que el confinamiento impide la expansión en
+     * masa pero no la invasión individual, que es justo la disociación que describe la biología.
+     */
     const k=gi(c.x,c.y);
-    const mov=1/(1+6*S.ecm[k]*(0.5+0.5*S.xl[k]));
-    c.x=clamp(c.x+c.fx*dt*mov,4,W-4);c.y=clamp(c.y+c.fy*dt*mov,4,H-4);
+    const dur=S.ecm[k]*(0.5+0.5*S.xl[k]);
+    const res=P.ecmYield*dur;                    // fuerza que la matriz resiste sin ceder
+    const F=Math.hypot(c.fx,c.fy);
+    if(F<=res)continue;
+    const exc=(F-res)/F;                         // sólo el excedente produce desplazamiento
+    const mov=1/(1+6*dur);
+    c.x=clamp(c.x+c.fx*exc*dt*mov,4,W-4);c.y=clamp(c.y+c.fy*exc*dt*mov,4,H-4);
   }
 }
 /** Estrés sólido: ahora sale de la presión mecánica real, no de un conteo de celularidad. */
@@ -526,6 +697,7 @@ function think(a){
 function stepAgent(a){
   if(a.dead)return;
   a.aliveTicks++;
+  if(P.lifeH>0&&rng()<TICK_S/(3600*P.lifeH)){matarAgente(a);return}
   const ch=Math.cos(a.h),sh=Math.sin(a.h),L=14,kH=gi(a.x,a.y);
   const cF=chemoAt(a.x+ch*L,a.y+sh*L),cB=chemoAt(a.x-ch*L,a.y-sh*L);
   const cL=chemoAt(a.x+sh*L,a.y-ch*L),cR=chemoAt(a.x-sh*L,a.y+ch*L);
@@ -563,14 +735,29 @@ function stepAgent(a){
     // Control nulo: caminata persistente con sesgo quimiotáctico (Sadjadi 2020), sin red.
     // Su ganancia y su persistencia evolucionan igual que los demás genes, de modo que
     // la comparación es entre dos políticas optimizadas, no contra una mal parametrizada.
-    const touching=!!best&&bd<11+4*(best.glyco||0);
+    const touching=a.refr<=0&&!!best&&bd<11+4*(best.glyco||0);
     // El giro lo dirige el gradiente LATERAL (inp[1]); el frente-atrás (inp[0]) modula la
     // persistencia, como en una caminata sesgada clásica.
-    turn=clamp(-inp[1]*(0.5+4.0*a.g.kchemo),-1,1)
-        +gauss()*(0.9-0.8*a.g.persist)*(1-0.5*Math.max(0,inp[0]));
+    const cg=1-P.guideChemo*ecmH;                  // la matriz apaga la guía química
+    turn=clamp(-inp[1]*(0.5+4.0*a.g.kchemo)*cg,-1,1)
+        +gauss()*(0.9-0.8*a.g.persist)*(1-0.5*Math.max(0,inp[0])*cg);
     // Arresto al contacto: el linfocito real se detiene al reconocer antígeno. Sin esto el
     // control nulo no puede sostener la sinapsis y la comparación quedaría amañada.
     thr=touching?0.05:0.9;syn=touching;deg=ecmH>0.45;push=ecmH>0.45?1:0;
+  }
+  if(a.refr>0){a.refr--;syn=false;}
+  /* Atrapamiento por macrófagos perivasculares (Peranzoni 2018, PNAS 115:E4041). En el estroma
+   * de carcinoma humano los macrófagos retienen a las CD8 con interacciones de larga duración;
+   * depletarlos restaura la migración y la entrada a los nidos, aunque no erradica el tumor.
+   * Mientras dura la retención el linfocito no avanza, pero sigue gastando y agotándose. */
+  if(a.held>0){a.held--;thr=0.03;syn=false;}
+  else if(P.macro>0&&S.macs.length){
+    for(const mm of S.macs){
+      if(Math.abs(mm.x-a.x)>16||Math.abs(mm.y-a.y)>16)continue;
+      if(Math.hypot(mm.x-a.x,mm.y-a.y)<16&&rng()<P.macroCapt){
+        a.held=Math.round(P.macroMin*60/TICK_S);thr=0.03;syn=false;break;
+      }
+    }
   }
   const supp=clamp(0.55*spH+0.45*tgH,0,1);
   // retención por CXCL12: el linfocito se queda pegado al estroma (Feig 2013)
@@ -593,6 +780,30 @@ function stepAgent(a){
     const along=dx*cf+dy*sf, across=(-dx*sf+dy*cf)*(1-0.92*fS);
     dx=along*cf-across*sf;dy=along*sf+across*cf;
   }
+  /* Membrana basal periglandular. Es el borde de la glándula, no el grosor del estroma.
+   *
+   * Hacía falta porque en 67 réplicas que barrieron anchura del estroma (20–180 µm), vida del
+   * efector, reclutamiento y macrófagos, la fracción de linfocitos que cruzaba el estroma y
+   * tocaba una célula tumoral nunca bajó de 0.71 y tuvo mediana 0.986: el estroma no era
+   * barrera en ninguna condición. Ensanchar la banda no excluía a nadie porque el linfocito la
+   * atravesaba igual; lo que no había era nada que le costara ENTRAR al nido.
+   *
+   * La estructura que falta es la que la histología sí tiene: las glándulas del PDAC están
+   * rodeadas de membrana basal, y cruzarla pide proteólisis. Esto además reconcilia a Carstens
+   * 2017, que no encontró correlación entre densidad de colágeno-I o aSMA y escasez de células
+   * T: si la barrera estuviera en el grueso del estroma, esa correlación debería existir; si
+   * está en el borde de la glándula, no tiene por qué.
+   *
+   * El cruce se juega sólo al entrar, no al salir, y lo abre la proteólisis del propio
+   * linfocito (su gen mmp), que es la vía por la que la evolución puede aprender a entrar.
+   */
+  if(P.bm>0&&S.sd){
+    const dIn=S.sd[gi(a.x,a.y)], dOut=S.sd[gi(clamp(a.x+dx,4,W-4),clamp(a.y+dy,4,H-4))];
+    if(dIn>0&&dOut<=0){
+      const paso=(1-P.bm)+P.bm*a.g.mmp;           // mmp=1 cruza como si no hubiera membrana
+      if(rng()>paso){dx=0;dy=0;a.h+=Math.PI*(0.5+rng());}  // rebota en el borde
+    }
+  }
   a.x+=dx;a.y+=dy;
   if(a.x<4||a.x>W-4){a.x=clamp(a.x,4,W-4);a.h=Math.PI-a.h}
   if(a.y<4||a.y>H-4){a.y=clamp(a.y,4,H-4);a.h=-a.h}
@@ -610,7 +821,10 @@ function stepAgent(a){
   }
   const reach=11+4*(best?(best.glyco||0):0);   // el glicocálix aleja el punto de contacto
   if(syn&&best&&bd<reach){
-    a.eng++;a.tgt=best;a.e-=0.0013*P.burn;
+    a.eng++;a.tgt=best;a.e-=0.0013*P.burn;a.fail++;
+    if(best.k===1&&a.tFirst===null){a.tFirst=S.T||0;
+      if(a.rec&&a.rec.tc===null){a.rec.tc=a.tFirst;
+        a.rec.desp=Math.hypot(a.x-a.rec.x0,a.y-a.rec.y0);}}
     S.ifng[kH]+=0.30*a.g.ifng*(best.k===1?1:0.3);
     if(best.k===1)a.ex=Math.min(1,a.ex+0.018*best.pdl1*a.g.pd1*(1+tgH)*(1-0.6*a.mem));
     // Citotoxicidad aditiva (Weigelin 2021): golpes subletales que se acumulan y se reparan.
@@ -623,7 +837,7 @@ function stepAgent(a){
     const pHit=P.immunity*0.10*br*(1-0.70*supp)*(1-0.85*a.ex)*(0.45+0.55*S.oxy[kH])*mech*target
              *Math.min(1,a.eng/(4-2.5*a.mem));
     if(rng()<pHit){
-      best.dmg+=1;a.hits++;
+      best.dmg+=1;a.hits++;a.fail=0;
       if(best.dmg>=DMG_HITS){
         best.dy=1;
         if(best.k===1){a.kills++;a.e=Math.min(1,a.e+0.10);
@@ -632,9 +846,14 @@ function stepAgent(a){
         a.eng=0;
       }
     }
-  }else{a.eng=Math.max(0,a.eng-1);a.tgt=null}
+  }else{a.eng=Math.max(0,a.eng-1);a.tgt=null;a.fail=0}
+  // sinapsis larga sin golpe lítico: se suelta, da la vuelta y no se detiene por un rato
+  if(P.dwellMin>0&&a.fail>P.dwellMin*60/TICK_S){
+    a.fail=0;a.eng=0;a.tgt=null;a.h+=Math.PI*(0.5+rng());
+    a.refr=Math.round(P.refractMin*60/TICK_S);
+  }
   a.ex=Math.max(0,a.ex-0.00035);
-  if(a.e<=0){a.e=0;a.dead=true}
+  if(a.e<=0)matarAgente(a);
 }
 function stepTregs(){
   for(const t of S.tregs){
@@ -671,7 +890,20 @@ function stepTumor(){
     const pCrit=P.pressCrit*(1-0.40*c.soft);
     if(c.r<R_DIV-1e-9)continue;              // no se divide antes de alcanzar su tamaño
     if(!(P.goOrGrow&&c.inv)&&c.press<pCrit&&rng()<pDiv*(1-n/P.cap)*(0.35+0.65*S.oxy[k])*restrain){
-      const a=rng()*6.283;
+      /* La hija necesita sitio, y el sitio lo concede la matriz. Antes se colocaba a 6 µm en
+       * un ángulo cualquiera sin consultar al estroma, así que la glándula se expandía
+       * dividiéndose hacia afuera por mucho colágeno que hubiera: la fuga no era mecánica sino
+       * mitótica, y ningún término de confinamiento podía detenerla. Se prueban unas pocas
+       * direcciones y se acepta la primera donde la matriz ceda; si ninguna cede, la célula no
+       * se divide y queda empaquetada, que es como se acumula la presión que luego dispara la
+       * inhibición por contacto. La vía de escape sigue abierta por invasión individual. */
+      let a=0,sitio=false;
+      for(let t=0;t<4&&!sitio;t++){
+        a=rng()*6.283;
+        const kd=gi(clamp(c.x+6*Math.cos(a),5,W-5),clamp(c.y+6*Math.sin(a),5,H-5));
+        sitio=S.ecm[kd]*(0.5+0.5*S.xl[kd])<P.ecmBlock;
+      }
+      if(!sitio)continue;
       c.r=4.2;                                   // la madre vuelve a tamaño post-mitótico
       born.push(newCancer(clamp(c.x+6*Math.cos(a),5,W-5),clamp(c.y+6*Math.sin(a),5,H-5),
         c.mhcGene&&rng()>0.0045,
@@ -693,7 +925,8 @@ function stepTumor(){
       if(c.ih===undefined)c.ih=S.fibA[k]+(rng()<0.5?0:Math.PI);
       c.ih+=0.12*S.fibS[k]*Math.sin(S.fibA[k]-c.ih)+gauss()*0.09;  // guía por fibra, pesada por anisotropía
       c.x=clamp(c.x+Math.cos(c.ih)*0.35,5,W-5);c.y=clamp(c.y+Math.sin(c.ih)*0.35,5,H-5);
-      if(Math.hypot(c.x-cx,c.y-cy)>280){c.alive=false;S.disseminated++;}
+      // sale del campo de la lesión: se cuenta como diseminada
+      if(Math.hypot(c.x-cx,c.y-cy)>P.lesionUm+140){c.alive=false;S.disseminated++;}
     }
   }
   for(const b of born)S.cells.push(b);
@@ -709,7 +942,7 @@ function step(){
   if(S.tick%10===0){computeStress();computePerfusion();}
   stepTregs();stepTumor();
   for(let i=S.fade.length-1;i>=0;i--)if(--S.fade[i].t<=0)S.fade.splice(i,1);
-  S.tick++;
+  S.tick++;S.T=(S.T||0)+1;
   // Instantánea espacial a media ronda: es lo que se compara con imagen multiplex, y al
   // cierre de la ronda ya no hay con qué medirla.
   if(S.tick===Math.floor(P.genTicks*0.5))S.snapshot=spatialSnapshot();
@@ -725,16 +958,27 @@ function step(){
  * de ahí se toma el clon que llega. Los vasos comprimidos reclutan menos, que es la vía por
  * la que el estrés sólido del estroma excluye inmunidad sin tocar la migración.
  */
+/* Un vaso que el tumor alcanza al crecer queda cooptado: rodeado de células tumorales y de
+ * VEGF, su endotelio se vuelve anérgico como el de un vaso intratumoral de origen. Se
+ * reevalúa cada 60 pasos (20 min) con la máscara tumoral de los compartimentos de imagen. */
+const COOPT_EVERY=60;
+function updateCooption(){
+  const sd=tumorDistanceField();S.sd=sd;
+  for(const v of S.vessels)v.coopt=sd[gi(v.x,v.y)]<=P.cooptUm;
+}
 function recruitAgents(){
+  if(S.tick%COOPT_EVERY===0)updateCooption();
   let vivos=0;for(const a of S.agents)if(!a.dead)vivos++;
   if(vivos>=P.maxAgents||!S.genomes)return;
   for(const v of S.vessels){
     const k=gi(v.x,v.y);
     const quim=Math.tanh(S.chemo[k]*0.02);
     const ifn=Math.tanh(S.ifng[k]*0.5);
-    const adh=(1+1.2*ifn)*(v.intra?1-P.anergy*(1-ifn):1);   // IFN-γ activa el endotelio
+    const dentro=v.intra||v.coopt;
+    const adh=(1+1.2*ifn)*(dentro?1-P.anergy*(1-ifn):1);   // IFN-γ activa el endotelio
     if(rng()<P.recruit*S.perf[k]*quim*adh){
       S.agents.push(makeAgent(pickClone(),v));
+      if(dentro)S.recIn=(S.recIn||0)+1;else S.recOut=(S.recOut||0)+1;
       if(++vivos>=P.maxAgents)return;
     }
   }
@@ -793,9 +1037,14 @@ function tumorDistanceField(){
  * estroma (50–150 µm). La densidad por compartimento y su cociente distinguen el fenotipo
  * inflamado (tumor ≳ margen), excluido (margen ≫ tumor) y desierto (ambos bajos). */
 const MARGIN_UM=50,STROMA_UM=150;
+/* Umbral de proximidad de Carstens 2017 (Nat Commun 8:15095, mIF sobre TMA de 96 pacientes):
+ * lo que correlacionó con supervivencia no fue la densidad total de CD8 sino su proximidad a
+ * menos de 20 µm de células tumorales CK8+. Es el observable de validación más exigente que da
+ * la literatura humana, porque no se satisface subiendo la densidad global. */
+const PROX_UM=20;
 /** Distancias de cada linfocito vivo al tumor más cercano, fracción en el nido y densidad por compartimento. */
 function spatialSnapshot(){
-  const dists=[];let inNest=0,liveA=0;
+  const dists=[];let inNest=0,liveA=0,prox20=0;
   const porOrigen={periferico:[0,0],intratumoral:[0,0],residente:[0,0]};  // [vivos, en nido]
   const sd=tumorDistanceField();
   const area=[0,0,0],cnt=[0,0,0];
@@ -803,18 +1052,21 @@ function spatialSnapshot(){
   for(let k=0;k<NG;k++){const r=region(sd[k]);if(r>=0)area[r]+=G*G/1e6;}
   for(const a of S.agents){
     if(a.dead)continue;liveA++;
+    // "En el nido" es estar dentro de la máscara tumoral, no dentro de un círculo centrado en
+    // el campo: con nidos múltiples el criterio geométrico anterior no significaba nada.
+    const dentro=sd[gi(a.x,a.y)]<=0;
     const o=porOrigen[a.origen||"periferico"];o[0]++;
-    if(Math.hypot(a.x-W/2,a.y-H/2)<90)o[1]++;
+    if(dentro)o[1]++;
     let nd=1e9;
     for(const c of S.cells)if(c.alive&&c.k===1&&!c.dy){
       const d=(c.x-a.x)**2+(c.y-a.y)**2;if(d<nd)nd=d;
     }
-    if(nd<1e9)dists.push(Math.sqrt(nd));
-    if(Math.hypot(a.x-W/2,a.y-H/2)<90)inNest++;
+    if(nd<1e9){const dd=Math.sqrt(nd);dists.push(dd);if(dd<=PROX_UM)prox20++;}
+    if(dentro)inNest++;
     const r=region(sd[gi(a.x,a.y)]);if(r>=0)cnt[r]++;
   }
   const dens=area.map((A,r)=>A>0?cnt[r]/A:null);
-  return {dists,inNest,liveA,porOrigen,dens,area,cnt};
+  return {dists,inNest,liveA,porOrigen,dens,area,cnt,prox20};
 }
 
 /* ===================== Selección ===================== */
@@ -911,7 +1163,12 @@ function continueWorld(){
   P=Object.assign({},Pnext);
   S.agents=S.agents.filter(a=>!a.dead);
   for(const a of S.agents){a.kills=0;a.hits=0;a.hk=0;a.aliveTicks=0;a.ks_n=0;a.ks_ag=0;a.ks_mhc=0;}
-  S.tick=0;S.snapshot=null;S.disseminated=0;S.relapse=false;S.deck=null;
+  S.tick=0;S.snapshot=null;S.disseminated=0;S.relapse=false;S.deck=null;S.recIn=0;S.recOut=0;
+  // La cohorte de cruce es una ventana móvil de las últimas CROSS_RONDAS rondas: acota la
+  // memoria y hace que el observable describa el estado estacionario reciente, no la historia
+  // completa, que en una corrida larga quedaría dominada por el transitorio inicial.
+  const corte=(S.T||0)-CROSS_RONDAS*P.genTicks;
+  if(S.cohorte.length)S.cohorte=S.cohorte.filter(r=>r.t0>=corte);
   S.cells=S.cells.filter(c=>c.alive);
   S.comp0=composition();
   if(!S.agents.length)S.agents=Array.from({length:Math.max(1,P.nSeed)},()=>makeAgent(pickClone()));
@@ -975,7 +1232,51 @@ function endGeneration(cleared){
     // definida, a diferencia del cociente cuando el margen queda vacío
     til_frac_tumor:snap.cnt&&(snap.cnt[0]+snap.cnt[1]+snap.cnt[2])?snap.cnt[0]/(snap.cnt[0]+snap.cnt[1]+snap.cnt[2]):null,
     area_tumor_mm2:snap.area?snap.area[0]:null,
+    // Observable de Carstens 2017: fracción de linfocitos vivos a ≤20 µm de una célula tumoral
+    til_prox20:liveA?(snap.prox20||0)/liveA:null,
+    // y su densidad, que es lo que el estudio reporta por área
+    prox20_mm2:(snap.prox20||0)/((W*H)/1e6),
     n_agents:nA,
+    // Cruce del estroma: de los linfocitos que entraron a más de CROSS_D0 µm del borde
+    // tumoral, qué fracción llegó a tocar una célula tumoral y en cuánto tiempo (mediana, h).
+    // Es el observable que se calibra contra el tiempo de cruce medido en estroma.
+    //
+    // Se mide sobre una cohorte cerrada, no sobre los agentes vivos al cierre de la ronda. El
+    // estimador anterior tomaba S.agents, de donde los muertos ya se habían retirado: el que
+    // moría sin llegar salía del denominador mientras el que había llegado seguía contando, y
+    // cross_frac tendía a 1 por supervivencia, no por permeabilidad. Un registro de la cohorte
+    // sobrevive a la muerte de su linfocito, así que el fracaso se cuenta.
+    //
+    // Cierra el registro el contacto, la muerte o el agotamiento de la ventana de seguimiento.
+    // Los que entraron hace menos de la ventana y siguen vivos sin contacto quedan fuera: aún
+    // pueden cruzar, y contarlos como fracasos sesgaría cross_frac a la baja.
+    ...(()=>{
+      const ahora=S.T||0;
+      const win=Math.round((P.crossWindowH>0?P.crossWindowH:P.genTicks*TICK_S/3600)*3600/TICK_S);
+      const cerr=S.cohorte.filter(r=>r.tc!==null||r.tEnd!==null||ahora-r.t0>=win);
+      const t=cerr.filter(r=>r.tc!==null).map(r=>(r.tc-r.t0)*TICK_S/3600).sort((x,y)=>x-y);
+      const muertos=cerr.filter(r=>r.tc===null&&r.tEnd!==null).length;
+      const med=a=>a.length?a.sort((x,y)=>x-y)[a.length>>1]:null;
+      const cruz=cerr.filter(r=>r.tc!==null);
+      // Velocidad implícita del cruce: desplazamiento propio del linfocito entre el tiempo que
+      // tardó. Si queda muy por encima de v(ρ) de Sadjadi 2020, el cruce no es migración.
+      const vel=med(cruz.filter(r=>r.tc>r.t0&&r.desp!==null)
+                        .map(r=>r.desp/((r.tc-r.t0)*TICK_S/60)));
+      return {cross_n:cerr.length,
+              cross_frac:cerr.length?t.length/cerr.length:null,
+              cross_h:t.length?t[t.length>>1]:null,
+              // distancia al borde a la que entró la cohorte: sin ella cross_h no se compara
+              // con nada, porque cruzar 40 µm y cruzar 150 no son el mismo cruce
+              cross_d0:med(cerr.map(r=>r.d0)),
+              // desplazamiento propio hasta el contacto, y velocidad implícita (µm/min)
+              cross_desp:med(cruz.map(r=>r.desp).filter(v=>v!==null)),
+              cross_v:vel,
+              // de la cohorte cerrada, qué fracción no cruzó porque murió antes: separa la
+              // barrera (no llega) de la vida del efector (no le alcanza el tiempo)
+              cross_muerte:cerr.length?muertos/cerr.length:null,
+              cross_abierta:S.cohorte.length-cerr.length};})(),
+    // origen de los reclutas de la ronda: vasos dentro del tumor (de origen o cooptados) o fuera
+    recruits_in:S.recIn||0,recruits_out:S.recOut||0,
     dist_p10:q(0.10),dist_p25:q(0.25),dist_median:medDist,dist_p75:q(0.75),dist_p90:q(0.90),
     dist_n:dists.length,                       // µm al tumor más cercano, mediana
     frac_in_nest:liveA?inNest/liveA:0,
@@ -1022,7 +1323,7 @@ const P_DEFAULT=Object.assign({},P);
  *  reset:false conserva los parámetros vigentes y sólo aplica los nuevos (intervenciones). */
 export function configure({preset="pdac",params={},genTicks=2300,cap=620,seed=1,reset=true}={}){
   if(seed!==null)setSeed(seed);
-  if(reset){S.hist=[];S.gen=0;S.champ=null;S.seed=null;S.relapse=false;S.memory=[];S.deck=null;
+  if(reset){S.hist=[];S.gen=0;S.champ=null;S.seed=null;S.relapse=false;S.memory=[];S.deck=null;S.T=0;S.sd=null;
     for(const k of Object.keys(Pnext))delete Pnext[k];Object.assign(Pnext,P_DEFAULT);}
   Object.assign(Pnext,{cap,genTicks},PRESETS[preset]||{},params);
 }

@@ -38,7 +38,7 @@ FIXED = {"preset", "replicate", "seed", "gen", "ticks", "hours", "cleared", "rel
          "n_agents", "kills_per_ctl_day", "til_mm2", "til_tumor_mm2", "til_margin_mm2",
          "til_stroma_mm2", "infil_ratio", "til_frac_tumor", "clones_eval", "clonality",
          "top_clone", "gene_squeeze", "gene_cxcr4", "gene_kchemo", "gene_persist",
-         "disseminated", *GENES}
+         "disseminated", "recruits_in", "recruits_out", "cross_n", "cross_frac", "cross_h", *GENES}
 
 
 def swept_params(df: pd.DataFrame) -> list[str]:

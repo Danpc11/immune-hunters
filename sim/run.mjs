@@ -85,7 +85,8 @@ const COLS = ["preset", "replicate", "seed", "gen", "ticks", "hours", "cleared",
               "mem_pool", "mem_agents", "mem_match", "mem_kills", "naive_kills",
               "n_agents", "kills_per_ctl_day", "til_mm2", "til_tumor_mm2", "til_margin_mm2",
               "til_stroma_mm2", "infil_ratio", "til_frac_tumor", "clones_eval", "clonality", "top_clone",
-              "gene_squeeze", "gene_cxcr4", "gene_kchemo", "gene_persist", "disseminated"];
+              "gene_squeeze", "gene_cxcr4", "gene_kchemo", "gene_persist", "disseminated",
+              "recruits_in", "recruits_out", "cross_n", "cross_frac", "cross_h"];
 
 // valores ausentes (p. ej. sin tumor no hay compartimento tumoral) quedan como celda vacía
 const num = v => (v === null || v === undefined || !Number.isFinite(v)) ? "" : (+v).toFixed(4);
@@ -105,7 +106,8 @@ export function rowsFor(task, hist, TICK_S) {
                h.n_agents, num(h.kills_per_ctl_day), num(h.til_mm2), num(h.til_tumor_mm2),
                num(h.til_margin_mm2), num(h.til_stroma_mm2), num(h.infil_ratio), num(h.til_frac_tumor),
                h.clones_eval ?? "", num(h.clonality), num(h.top_clone),
-               num(h.squeeze), num(h.cxcr4), num(h.kchemo), num(h.persist), h.disseminated ?? ""];
+               num(h.squeeze), num(h.cxcr4), num(h.kchemo), num(h.persist), h.disseminated ?? "",
+               h.recruits_in ?? "", h.recruits_out ?? "", h.cross_n ?? "", num(h.cross_frac), num(h.cross_h)];
     return r.concat(extra.map(k => task.params[k])).join(",");
   });
 }

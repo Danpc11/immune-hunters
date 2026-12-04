@@ -18,6 +18,10 @@ tools/extract-core.py     regenera sim/core.mjs desde la página
 cluster/sweep.sbatch      job array de SLURM
 cluster/merge.sh          une las particiones del array
 analysis/analyze.py       resumen entre semillas y figuras
+analysis/signos.mjs       validaciones de signo contra resultados publicados, con veredicto
+analysis/calibrar.mjs     barrido de calibración de la barrera estromal → CSV de observables
+analysis/calibrar_score.py  puntuación contra los objetivos de imagen
+analysis/objetivos_pdac.json  bandas objetivo, cada una con su fuente
 data/                     salidas (no versionadas)
 ```
 
@@ -162,10 +166,13 @@ node sim/run.mjs --preset pdac \
 node sim/run.mjs --help
 ```
 
-Presets: `pdac` (desmoplásico, hipovascular, frío), `tnbc` (proliferativo, PD-L1 alto),
-`mel` (muy antigénico, control caliente). Cualquier parámetro del preset se puede barrer:
-`stroma`, `xlink`, `tacs`, `confine`, `caf`, `icaf`, `vessel`, `mhcLoss`, `antigen`, `pdl1`,
-`tgf`, `treg`, `doublingH`, más `policy` (1 = red recurrente, 0 = control nulo de caminata
+Presets: `pdac` (desmoplásico, hipovascular, frío, glándulas pequeñas dispersas), `tnbc`
+(proliferativo, PD-L1 alto), `mel` (muy antigénico, control caliente). Cualquier parámetro del
+preset se puede barrer: `stroma`, `xlink`, `tacs`, `confine`, `caf`, `icaf`, `vessel`,
+`mhcLoss`, `antigen`, `pdl1`, `tgf`, `treg`, `doublingH`, los de arquitectura (`nidos`,
+`nidoUm`, `separaUm`, `lesionUm`, `mvd`, `vesselClearUm`), los de confinamiento mecánico
+(`ecmYield`, `ecmBlock`), los de macrófagos (`macro`, `macroCapt`, `macroMin`),
+más `policy` (1 = red recurrente, 0 = control nulo de caminata
 persistente quimiotáctica), `cxcr4block` (bloqueo tipo AMD3100), `evolve` (0 congela los
 genomas, **obligatorio al probar intervenciones**), `accel` (aceleración declarada de la
 proliferación) y
@@ -284,6 +291,243 @@ La mediana de distancia del linfocito al tumor queda en 7 µm en páncreas, 56 e
 melanoma, con 87, 83 y 61% dentro del nido. El orden entre microambientes es el contrario al
 observado en imagen multiplex humana. Esa distribución es el blanco de calibración, y los
 parámetros que la gobiernan son los que el análisis de sensibilidad debe ordenar.
+
+### Calibración de la barrera estromal contra imagen de PDAC humano
+
+El blanco es la distribución espacial: densidad de CD8 por compartimento (`til_tumor_mm2`,
+`til_margin_mm2`, `til_stroma_mm2`), fracción intraepitelial (`til_frac_tumor`) y cruce del
+estroma (`cross_frac`, `cross_h`). Los parámetros son tres de arquitectura —`separaUm` (la banda estromal entre glándulas),
+`nidoUm` (su diámetro) y `macroCapt` (retención por macrófagos)—, el influjo (`recruit`), y
+cuatro de movilidad y
+residencia: `guideChemo` (la matriz apaga la quimiotaxis), `lifeH` (residencia del efector),
+`cooptUm` (cooptación vascular) y `dwellMin` (desprendimiento de la sinapsis improductiva),
+todo en el régimen `continuo`. Los de arquitectura van primero porque el piloto mostró que
+dominan: con una masa confluente ninguno de los de movilidad movía el fenotipo.
+
+```bash
+node analysis/calibrar.mjs --diseno lhs --n 384 --seeds 3 --quema 10 --conservar 6 --jobs 25
+python3 analysis/calibrar_score.py analysis/calibracion.csv \
+    --objetivos analysis/objetivos_pdac.json --outdir analysis/figs
+bash cluster/correr.sh calibrar 25        # las dos cosas, reanudable
+```
+
+Correr y puntuar están separados a propósito: los observables cuestan horas y la puntuación
+cuesta segundos, así que corregir un objetivo o ensanchar una tolerancia no obliga a recalcular.
+`analysis/objetivos_pdac.json` lleva cada banda con su fuente, su n y su técnica, y el script se
+niega a puntuar un objetivo sin cita.
+
+Dos condiciones hacen válida la comparación. `evolve:0` es obligatorio: con el repertorio libre
+la evolución sube `mmp` y `squeeze` hasta compensar cualquier barrera, y los parámetros dejan de
+ser identificables. Y `continuo:1` con rondas de quema, porque lo que mide la imagen es un
+estado estacionario entre influjo y pérdida; la columna `deriva` reporta la pendiente de
+`til_frac_tumor` sobre la ventana conservada y el puntuador descarta las réplicas que no llegaron.
+
+**Primero hubo que arreglar el observable.** `cross_frac` se medía sobre los agentes vivos al
+cierre de la ronda, de donde los muertos ya se habían retirado: el linfocito que moría sin llegar
+salía del denominador mientras el que había llegado seguía contando, y la fracción tendía a 1 por
+supervivencia, no por permeabilidad. Ahora se mide sobre una cohorte cerrada cuyo registro
+sobrevive a la muerte del linfocito, con ventana de seguimiento explícita (`crossWindowH`) y
+censura declarada. El denominador casi se triplica, y con `lifeH:2` la fracción cae de ~1.0 a
+0.56, con el 44% muriendo sin cruzar. La invariante 20 del `smoke_test` impide que el estimador
+sesgado regrese.
+
+El tiempo de cruce también medía otra cosa: la velocidad radial implícita llegaba a 34 µm/min,
+imposible para un linfocito en colágeno. Lo que se movía era el borde del tumor, no el linfocito.
+Ahora el registro guarda el desplazamiento propio y `cross_v` lo reporta como velocidad: queda en
+2–3.6 µm/min, coherente con v(ρ) de Sadjadi 2020 en colágeno denso. `cross_h` sólo se interpreta
+junto con `cross_d0`, porque cruzar 45 µm y cruzar 150 no son el mismo cruce.
+
+**Lo que dice el piloto, y es un resultado negativo.** Diez puntos del hipercubo × 2 semillas,
+con el repertorio congelado, cubriendo los cuatro parámetros en todo su rango:
+
+| observable | rango alcanzado | fenotipo humano de PDAC |
+|---|---|---|
+| `til_frac_tumor` | 0.79 – 0.96 | excluido: la mayoría del CD8 fuera del nido |
+| `til_stroma_mm2` | 0 – 1.3 | el estroma es donde se acumula el CD8 |
+| `infil_ratio` (tumor/margen) | 7.1 – 31 | ≪ 1 |
+| `cross_frac` | 0.86 – 1.00 | — |
+
+Ningún punto del rango se acerca al fenotipo excluido, y la variación entre puntos es menor que
+la variación entre semillas. **Estos cuatro parámetros no pueden producir exclusión**, así que
+calibrarlos contra la imagen daría un óptimo espurio: el mejor punto de una superficie que nunca
+toca el blanco.
+
+La causa está arriba del punto donde actúan, y es geométrica. Al llegar al estado estacionario el
+tumor crece hasta englobar su propia vasculatura: de siete vasos, cuatro quedan dentro de la
+máscara tumoral o a menos de 50 µm del borde, y la mediana de los reclutas entra por vasos ya
+clasificados como intratumorales (hasta el 93% en algunos puntos). El linfocito se deposita
+dentro del nido o en su borde, de modo que **no hay estroma que cruzar**: la densidad del
+compartimento 50–150 µm es cero porque nadie lo habita, no porque nadie lo atraviese. La
+arquitectura del PDAC humano es la contraria, nidos pequeños y dispersos en una banda
+desmoplásica ancha, y esa diferencia de arquitectura domina sobre cualquier ajuste de movilidad.
+
+El paso siguiente no es muestrear más fino sino cambiar la arquitectura: sembrar nidos múltiples
+y pequeños en vez de una masa confluente, y fijar la posición de los vasos respecto al borde en
+el régimen continuo. Hasta entonces `til_frac_tumor` no es calibrable con estos parámetros.
+
+Una advertencia de lectura: `recruits_in` y `recruits_out` no son una partición fija entre puntos.
+Subir `cooptUm` reclasifica vasos peritumorales como cooptados, de modo que el reparto cambia
+porque cambió la etiqueta, no porque cambiara el reclutamiento. No comparar esas dos columnas
+entre valores distintos de `cooptUm`.
+
+### La arquitectura glandular, y por qué era la causa de raíz
+
+El piloto de calibración dijo que los cuatro parámetros de movilidad no podían producir
+exclusión en ningún punto de su rango, y que la causa estaba aguas arriba. Lo estaba, y era
+geométrica: el modelo hacía crecer **una masa confluente única** que terminaba englobando su
+propia vasculatura, de modo que el linfocito se depositaba dentro del nido y no quedaba estroma
+que cruzar. El compartimento de 50–150 µm salía vacío porque nadie lo habitaba, no porque nadie
+lo atravesara.
+
+El PDAC convencional no es una masa: son glándulas infiltrantes de menos de 500 µm —decenas a
+~200 µm en la mayoría; la variante de conducto grande es menos del 10% de los casos— dispersas
+en un estroma que ocupa el 40–80% del área del tejido. Ahora el tejido se siembra así, y la
+arquitectura es parte del preset, no un detalle de implementación:
+
+| parámetro | qué fija | de dónde sale |
+|---|---|---|
+| `nidos`, `nidoUm` | cuántas glándulas y de qué diámetro | histopatología del PDAC convencional (glándulas <500 µm) |
+| `separaUm` | la banda estromal entre glándulas | **hueco**: la literatura no da la separación típica, es parámetro libre |
+| `lesionUm` | radio dentro del cual se dispersan | fracción estromal del 40–80% del área |
+| `mvd` | vasos por mm², ya no un entero a mano | 21–54 vasos/mm² por recuento CD34 en PDAC resecado (n=49) |
+| `vesselClearUm` | distancia mínima vaso–borde del nido | en PDAC los vasos quedan comprimidos en el estroma, separados del epitelio |
+| `macro`, `macroCapt`, `macroMin` | macrófagos perivasculares que retienen CD8 | Peranzoni 2018, *PNAS* 115:E4041 |
+
+**Tres defectos tuvieron que arreglarse para que la arquitectura sobreviviera a la simulación**,
+y los tres se diagnosticaron midiendo, no por inspección:
+
+| defecto | cómo se detectó | corrección |
+|---|---|---|
+| la matriz amortiguaba el desplazamiento pero no lo resistía | la presión por célula llegaba a 0.48 (p90) contra un crítico de 1.0: la inhibición por contacto nunca se disparaba | tensión de fluencia (`ecmYield`): por debajo de ella la matriz aguanta y sólo el excedente de fuerza desplaza |
+| la división colocaba la hija a 6 µm sin consultar a la matriz | la fuga no era mecánica sino mitótica: la glándula se expandía dividiéndose hacia afuera por denso que fuera el colágeno | la hija necesita sitio donde la matriz ceda (`ecmBlock`); si no lo hay, no hay división y la presión se acumula |
+| el tope `cap` de 620 venía del modelo de masa única | con 228 células sembradas, la holgura se gastaba en que las glándulas crecieran hasta fusionarse (área 0.055 → 0.124 mm² en 8 rondas) | cada preset lleva la capacidad de carga de lo que siembra |
+
+Ninguno de los tres bloquea la vía de escape: la célula invasiva se mueve por su propio rumbo
+guiado por fibra (go-or-grow), así que el confinamiento impide la expansión en masa pero no la
+invasión individual, que es la disociación que describe la biología.
+
+**Lo que cambió, medido.** Con el tejido continuo y el repertorio congelado, el área tumoral
+pasa de crecer 2.3× en ocho rondas a quedarse en 0.050 mm², la fracción de linfocitos dentro del
+nido baja de 0.85 a ~0.63, y el compartimento estromal deja de salir vacío (1–8 células/mm²
+frente a 0 antes). Un tanteo de siete condiciones movió `til_frac_tumor` entre 0.545 y 0.741,
+donde antes el rango completo era 0.79–0.96 hiciera uno lo que hiciera.
+
+**Pero ese tanteo tenía dos semillas, y no sobrevivió a cuatro.** La lectura inicial fue que
+depletar macrófagos subía la infiltración de 0.63 a 0.74, que es el signo de Peranzoni 2018. Con
+ocho semillas pareadas y repertorio congelado (`analysis/signos.mjs`) el signo se parte por la
+mitad, cuatro arriba y cuatro abajo. Era ruido de dos semillas. Lo mismo con el bloqueo de
+CXCR4, donde la media y el conteo de semillas apuntan en direcciones distintas.
+
+La conclusión no es que los mecanismos estén mal implementados, sino que **a su intensidad por
+omisión son inertes**: la retención por macrófagos (`macroCapt` 0.04) y la retención por CXCL12
+no bastan para mover la distribución espacial. Por eso `macroCapt` entra al barrido de
+calibración con un rango que llega a 0.20, y por eso ninguna afirmación sobre esos dos
+mecanismos debe hacerse antes del barrido.
+
+### Validaciones de signo: la compuerta antes de creerle nada
+
+Cuatro experimentos publicados fijan el signo que el modelo no puede contradecir. `signos.mjs`
+los corre, emite veredicto y sale con código 1 si alguno sale en contra, de modo que sirve de
+compuerta antes de publicar una corrida:
+
+```bash
+node analysis/signos.mjs --seeds 8 --generations 20 --last 6 --jobs 25 --out analysis/signos.csv
+node analysis/signos.mjs --prueba macrofagos --seeds 16
+```
+
+Dos decisiones de método, las dos aprendidas de errores. **Los dos brazos corren con `evolve:0`**:
+un paciente no evoluciona su repertorio durante la terapia, así que dejarlo libre sobreestima la
+adaptación y puede invertir el signo. La batería anterior (`analysis/validate.mjs`) comparaba
+intervenciones con el repertorio libre, en contra de la regla que el propio proyecto se había
+dado. Y **el veredicto exige consistencia entre semillas pareadas**, no una diferencia de medias:
+si el signo no se repite, la prueba sale "no concluyente", que es una respuesta y no un fallo.
+
+Con 8 semillas pareadas y 14 rondas, sobre el núcleo con arquitectura glandular:
+
+| prueba | referencia | esperado | observado | veredicto |
+|---|---|---|---|---|
+| depletar estroma | Rhim, Özdemir 2014; Chen 2021 | el tumor no baja | 273 → 285, **8/8 semillas**; diseminación 14.5 → 21.8 | **a favor** |
+| degradar matriz sola | HALO-301, *JCO* 2020 | sin beneficio | 273 → 286, **8/8 semillas** | **a favor** |
+| depletar macrófagos | Peranzoni 2018 | infiltración sube | media +9% pero 4/8 y 4/8 | no concluyente |
+| bloquear CXCR4 | Feig 2013 | infiltración sube | media −2% con 5/8 subiendo | no concluyente |
+
+Las dos que pasan son las que más importan, porque son las que el modelo podría haber
+contradicho con facilidad: reproduce que **depletar el estroma empeora** —con la diseminación
+una vez y media mayor, que es la vía por la que se paga el confinamiento perdido— y que
+**degradar la matriz sola no da beneficio**, que es el resultado de un ensayo de fase III con
+492 pacientes. Ninguno de los dos se ajustó para salir así, y los dos salen en las ocho semillas.
+
+**Las dos no concluyentes enseñan por qué el criterio no es la media.** En los macrófagos la
+media sube un 9%, que leído solo diría "reproduce a Peranzoni"; el signo por semilla se parte
+4 y 4, así que ese 9% lo cargan dos o tres semillas. En CXCR4 pasa lo contrario: la media baja
+un 2% mientras cinco de ocho semillas suben. En los dos casos media y signo dicen cosas
+distintas, que es la firma de un efecto de varianza alta y dependiente de la semilla. Por eso el
+arnés imprime las diferencias pareadas una por una y avisa cuando la media se mueve sin que el
+signo acompañe. Los dos mecanismos están implementados pero son **inertes a su intensidad por
+omisión**: no hay nada que afirmar sobre ellos hasta el barrido, donde `macroCapt` se explora
+hasta 0.20.
+
+`--out fichero.csv` guarda una fila por prueba, brazo y semilla con la huella del núcleo, de
+modo que el veredicto se puede rehacer sin volver a correr.
+
+### Por qué el modelo todavía no excluye: cuatro barridos y un resultado negativo
+
+`calibrar.mjs` acepta `--eje nombre=v1,v2,v3` con `--fijar k=v,...` para recorrer un solo eje
+dejando los demás quietos. Responde una pregunta distinta de la del barrido completo —«¿puede
+este eje por sí solo llevar el observable hasta el blanco?»— y cuesta minutos en vez de horas.
+Con 91 réplicas repartidas en cuatro ejes:
+
+| eje recorrido | rango | efecto sobre `til_frac_tumor` | efecto sobre la densidad intranido |
+|---|---|---|---|
+| `separaUm` (ancho del estroma) | 20 → 180 µm | **ninguno** (0.65–0.70, sin monotonía) | 568 → 419 |
+| `lifeH` (vida del efector) | ∞ → 3 h | 0.63 → 0.52, rangos solapados | **433 → 63**, rangos disjuntos |
+| `recruit` (influjo) | 0.022 → 0.0015 | ninguno (empeora a 0.91) | **490 → 45** |
+| `bm` (membrana basal) | 0 → 0.95 | ninguno (0.63 → 0.71) | ninguno |
+
+**El hallazgo accionable es el influjo.** Con una vida del efector plausible (48 h), bajar
+`recruit` de 0.022 a 0.006 deja la densidad intratumoral en 88 [72, 95] células/mm², dentro de
+la banda humana de 10–91. El valor por omisión daba ~490, doce veces la cifra medida. Antes de
+eso, la única forma de acertar la densidad era acortar la vida del efector a 3 h, que es
+implausible para un linfocito en tejido: **el modelo estaba compensando con muerte un caudal de
+entrada mal puesto**. Por eso `recruit` entra ahora al barrido: calibrar la barrera sin calibrar
+el influjo acierta el número por la razón equivocada.
+
+**El resultado negativo es más informativo.** En las 91 réplicas —barriendo ancho del estroma,
+vida del efector, reclutamiento, macrófagos y membrana basal— la fracción de linfocitos que
+cruza el estroma y toca una célula tumoral **nunca bajó de 0.71, con mediana 0.986**. El estroma
+no es barrera en ninguna condición probada, y ninguna hipótesis sobrevivió:
+
+- La mía, que el eje dominante era la separación entre glándulas, **es falsa**: ensanchar la
+  banda de 20 a 180 µm no cambia nada. El linfocito la cruza igual.
+- La membrana basal periglandular tampoco. Y su fracaso explica el de todas las demás: con
+  ~2300 pasos por ronda y 8640 en una vida de 48 h, el linfocito **reintenta el cruce sin
+  límite**, así que una compuerta probabilística por intento no excluye a nadie —sólo retrasa.
+  Eso vale igual para el amortiguamiento de la matriz, la captura por macrófagos y la retención
+  por CXCL12: todas frenan, ninguna impide.
+
+De ahí sale la prescripción, que es la hipótesis de estado estacionario tomada en serio: **la
+exclusión pide que el costo de cruzar sea comparable al presupuesto de tiempo del efector**, no
+que la barrera sea densa. En la práctica, que cada intento de cruce consuma energía, que los
+intentos estén acotados, o que el presupuesto sea corto. El tanteo de la interacción
+(`bm` × `lifeH`) apunta en esa dirección —con 6 h de vida la membrana sí baja la fracción de
+0.651 a 0.588— pero con cuatro semillas eso está dentro del ruido y no se afirma.
+
+`bm` queda en 0 por omisión, así que nada de esto cambia el comportamiento del modelo: es un
+mecanismo disponible para el barrido, no una decisión tomada.
+
+**Qué queda invalidado.** Esto cambia la mecánica del tumor y la geometría del tejido, así que
+todo resultado cuantitativo anterior a este cambio —las tablas de inmunoedición mecánica, el
+diagrama de fases, el contraste frío/caliente entre microambientes y las cifras de densidad por
+compartimento— está medido sobre otro modelo y hay que rehacerlo. La huella del núcleo en la
+primera columna de cada salida lo delata, y `calibrar_score.py` se niega a mezclar dos huellas.
+
+Una consecuencia que conviene no esconder: con la arquitectura glandular la tasa de lisis del
+preset de PDAC cae a 1.83 por linfocito por día, por debajo del rango medido in vivo de 2–16
+(Halle 2016). Los microambientes permisivos siguen dentro (melanoma 6.9, mama triple negativo
+4.0), que es donde se hizo esa medición. Que matar cueste más en un estroma que fragmenta el
+epitelio y aleja al efector de su blanco es una predicción del modelo, no un umbral que haya que
+ensanchar: la invariante 6 exige el rango donde aplica la medición y reporta el PDAC sin
+afirmarlo.
 
 ### El controlador neuronal: resultado negativo
 

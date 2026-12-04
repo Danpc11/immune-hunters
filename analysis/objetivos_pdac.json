@@ -1,0 +1,107 @@
+{
+  "_lee_esto": [
+    "Objetivos de calibración del preset pdac contra imagen de PDAC humano.",
+    "Cada banda entra con su fuente: calibrar_score.py se niega a puntuar un objetivo que tenga",
+    "banda pero no cita, y reporta como pendiente el que siga en null. Un objetivo sin",
+    "procedencia convierte la calibración en un ajuste a un número inventado.",
+    "",
+    "Los compartimentos del modelo tienen que coincidir con los del estudio que se cite:",
+    "  tumor   = dentro de la mascara de nidos tumorales (fraccion de area ocupada >= 0.25,",
+    "            suavizada en 27 um, con cierre morfologico de una celda)",
+    "  margen  = 0-50 um por fuera del borde de esa mascara",
+    "  estroma = 50-150 um por fuera del borde",
+    "Si el estudio define el estroma de otro modo (yuxtatumoral vs panestromal, o un radio",
+    "distinto), cambia MARGIN_UM y STROMA_UM en el nucleo en vez de forzar el objetivo.",
+    "",
+    "ADVERTENCIA DE GEOMETRIA: si las glandulas del modelo quedan separadas por menos de ~100 um,",
+    "el compartimento de 50-150 um practicamente no existe y su densidad sale cero por geometria,",
+    "no por barrera. Por eso separaUm y nidoUm entran en el barrido de calibracion. La literatura",
+    "da el tamano de las glandulas y la fraccion estromal, pero NO la separacion tipica entre",
+    "glandulas ni los nidos por mm2: son huecos que hay que medir en imagen propia o ajustar.",
+    "",
+    "Tolerancia: 'lo' y 'hi' delimitan una banda; dentro de la banda la penalizacion es cero.",
+    "Usa la dispersion entre pacientes, no el error estandar de la media: lo que el modelo debe",
+    "reproducir es un paciente tipico, no la media de la cohorte con su incertidumbre.",
+    "'escala' log conviene a las densidades, que varian en ordenes de magnitud entre pacientes."
+  ],
+
+  "observables": {
+    "til_tumor_mm2": {
+      "descripcion": "CD8+ por mm2 dentro de los nidos tumorales",
+      "unidad": "celulas/mm2", "escala": "log", "peso": 1,
+      "lo": 10, "hi": 91,
+      "fuente": "Frontiers in Oncology 2022, doi 10.3389/fonc.2022.860767 — densidad intratumoral de CD8 en PDAC con recombinacion homologa intacta: 40.5 +/- 50.9 celulas/mm2 (media +/- DE).",
+      "n_pacientes": 166, "tecnica": "mIHC multiplex cuantificada con HALO, PDAC humano resecado",
+      "nota_de_conversion": "La banda 10-91 es media +/- DE truncada en un valor positivo, NO un IQR: el estudio reporta media y DE. La distribucion esta muy sesgada a la derecha, asi que la mediana real sera menor que 40.5. Estrechar esta banda en cuanto se tenga una cohorte con cuartiles. El mismo estudio no hallo diferencia entre grupos en las regiones peritumoral ni estromal, asi que no sirve para fijar til_margin_mm2 ni til_stroma_mm2."
+    },
+    "til_margin_mm2": {
+      "descripcion": "CD8+ por mm2 en el margen invasor, 0-50 um fuera del borde",
+      "unidad": "celulas/mm2", "escala": "log", "peso": 1,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO. Multiples estudios de mIF coinciden cualitativamente en que la densidad inmune es mayor en el estroma que en el epitelio tumoral, pero no encontre una cifra por compartimento con dispersion entre pacientes y con la misma definicion de margen que usa el modelo."
+    },
+    "til_stroma_mm2": {
+      "descripcion": "CD8+ por mm2 en el estroma, 50-150 um fuera del borde",
+      "unidad": "celulas/mm2", "escala": "log", "peso": 1,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO, igual que til_margin_mm2. Ojo con la advertencia de geometria de arriba antes de interpretar un cero en este observable."
+    },
+    "til_frac_tumor": {
+      "descripcion": "fraccion de los CD8 de los tres compartimentos que esta dentro del nido",
+      "unidad": "fraccion", "escala": "lineal", "peso": 2,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO, y es el objetivo que mas falta hace. Es el observable que separa excluido de inflamado, por eso pesa doble. Un estudio de n=10 con recuento por compartimento (Cancer Immunol Res, doi 10.1158/2326-6066.CIR-16-0322) describe la heterogeneidad —2/10 tumores con menos de 100 CD8/mm2, 2/10 con significativamente menos T en los nidos que en el estroma, 5/10 sin diferencia nido-estroma, 1/10 con mas de 1000 CD8/mm2— pero no publica la fraccion con su dispersion. No existe una particion porcentual consensuada de PDAC en inflamado/excluido/desierto."
+    },
+    "til_prox20": {
+      "descripcion": "fraccion de CD8 vivos a 20 um o menos de una celula tumoral",
+      "unidad": "fraccion", "escala": "lineal", "peso": 2,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO en cuanto a valor, pero la DEFINICION viene de Carstens et al., Nat Commun 2017;8:15095, doi 10.1038/ncomms15095, PMID 28447602 (mIF sobre TMA de 96 pacientes): lo que correlaciono con supervivencia no fue la densidad total de CD8 sino su proximidad a menos de 20 um de celulas tumorales CK8+, medida por funcion-L. Ese mismo trabajo encontro que el colageno-I y los fibroblastos aSMA+ NO correlacionan con la escasez de celulas T, lo que es un aviso directo: la barrera de colageno no debe implementarse como obstaculo absoluto. Para convertir esto en banda hace falta la funcion-L del estudio o una cohorte propia."
+    },
+    "cross_frac": {
+      "descripcion": "fraccion de los linfocitos que entran a >30 um del borde y llegan a contactar una celula tumoral dentro de la ventana de seguimiento",
+      "unidad": "fraccion", "escala": "lineal", "peso": 1,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO declarado. La ventana la fija el parametro crossWindowH y debe igualar la de la medicion. Comparar siempre contra cross_d0: cruzar 45 um y cruzar 150 um no son el mismo cruce."
+    },
+    "cross_h": {
+      "descripcion": "mediana de horas hasta ese primer contacto, entre los que contactan",
+      "unidad": "horas", "escala": "lineal", "peso": 1,
+      "lo": null, "hi": null,
+      "fuente": "",
+      "n_pacientes": null, "tecnica": "",
+      "nota_de_conversion": "HUECO declarado: no hay en la literatura un tiempo medido de cruce de la banda estromal en tejido humano. Junto con el dwell time de sinapsis improductivas y la vida util funcional del efector en el microambiente, es uno de los tres numeros de los que depende la hipotesis de estado estacionario, y los tres son parametros libres sometidos a analisis de sensibilidad. Solo interpretable junto con cross_d0 y cross_v."
+    },
+    "cross_v": {
+      "descripcion": "velocidad implicita del cruce: desplazamiento propio del linfocito entre el tiempo hasta el contacto",
+      "unidad": "um/min", "escala": "lineal", "peso": 1,
+      "lo": 2.5, "hi": 5.5,
+      "fuente": "Bougherara et al., Frontiers in Immunology 2015, PMC4600956 — velocidad media de linfocitos T en el estroma de rebanadas vivas de carcinoma humano: mediana 4.04 um/min (ovario) y 3.27 um/min (pulmon); dentro de los islotes tumorales la velocidad fue aproximadamente el doble (5.16 y 6.53 um/min).",
+      "n_pacientes": null, "tecnica": "imagen confocal de linfocitos T residentes en rebanadas frescas de tumor humano",
+      "nota_de_conversion": "ADVERTENCIA DE TRANSFERENCIA: son ovario y pulmon, no PDAC; las rebanadas vivas de PDAC humano son escasas. La banda 2.5-5.5 cubre las dos medianas del estroma con holgura. SEGUNDA ADVERTENCIA: el nucleo ya parametriza v(rho) desde Sadjadi 2020 sin ajustar, asi que este objetivo es en parte una comprobacion de consistencia interna y debe reportarse como tal, no como validacion independiente. Lo que si es independiente es la razon de velocidades nido/estroma, cercana a 2 en ambos tumores: el modelo deberia reproducir que el linfocito se mueve mas rapido dentro del nido que en el estroma."
+    }
+  },
+
+  "contexto_de_la_corrida": {
+    "crossWindowH": null,
+    "nota": "Horas de seguimiento con las que se midio cross_frac en la fuente. Se pasa al modelo como parametro crossWindowH para que la ventana del modelo sea la misma; con 0 el modelo usa la duracion de la ronda (12.78 h). Sigue en null porque cross_frac no tiene fuente todavia."
+  },
+
+  "validaciones_cualitativas": {
+    "nota": "No son bandas que el puntuador use, sino comprobaciones de signo que el modelo deberia pasar antes de que se le crea una prediccion. Las tres primeras son resultados establecidos que un modelo del estroma del PDAC no puede contradecir.",
+    "depletar_estroma_empeora": "Rhim et al., Cancer Cell 2014;25(6):735-747, PMID 24856585 (deleccion de Shh: menos estroma, tumores mas indiferenciados y vascularizados, menor supervivencia); Ozdemir et al., Cancer Cell 2014;25(6):719-734, PMID 24856586 (depletar miofibroblastos aSMA+: inmunosupresion, progresion acelerada); Chen et al., Cancer Cell 2021;39(4):548-565.e6, PMID 33667385 (deleccion de colageno I en myCAF: ~50% menos colageno y rigidez, MENOS infiltracion de CD8 y peor supervivencia, via SOX9-CXCL5-MDSC). Los tres son de raton. El modelo no debe producir que quitar colageno mejora el control sin mas.",
+    "degradar_hialuronico_no_basta": "HALO-301 (NCT02715804), Van Cutsem et al., J Clin Oncol 2020;38(27):3185-3194, doi 10.1200/JCO.20.00590: PEGPH20 + nab-paclitaxel/gemcitabina frente a placebo + AG en PDAC metastasico con hialuronico alto, 492 pacientes tratados. Mediana de supervivencia global 11.2 frente a 11.5 meses (HR 1.00, IC95% 0.80-1.27, p=0.97) y PFS 7.1 frente a 7.1 meses. Degradar la matriz sola no vence la resistencia.",
+    "depletar_macrofagos_restaura_migracion": "Peranzoni et al., PNAS 2018;115(17):E4041-E4050, doi 10.1073/pnas.1720948115: en carcinoma de pulmon humano los macrofagos del estroma retienen a las CD8 con interacciones de larga duracion; bloquear CSF1R restaura migracion e infiltracion en los nidos y mejora el anti-PD-1, PERO no erradica el tumor. El modelo debe reproducir el signo y tambien ese limite.",
+    "bloquear_cxcr4_mete_linfocitos": "Feig et al., PNAS 2013;110(50):20212-20217, doi 10.1073/pnas.1320318110: las CAF FAP+ son la fuente principal de CXCL12 y AMD3100 induce acumulacion rapida de T entre las celulas tumorales, con sinergia con anti-PD-L1. Raton. En el modelo corresponde al parametro cxcr4block."
+  }
+}

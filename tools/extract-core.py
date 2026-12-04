@@ -46,7 +46,7 @@ const P_DEFAULT=Object.assign({},P);
  *  reset:false conserva los parámetros vigentes y sólo aplica los nuevos (intervenciones). */
 export function configure({preset="pdac",params={},genTicks=2300,cap=620,seed=1,reset=true}={}){
   if(seed!==null)setSeed(seed);
-  if(reset){S.hist=[];S.gen=0;S.champ=null;S.seed=null;S.relapse=false;S.memory=[];S.deck=null;
+  if(reset){S.hist=[];S.gen=0;S.champ=null;S.seed=null;S.relapse=false;S.memory=[];S.deck=null;S.T=0;S.sd=null;
     for(const k of Object.keys(Pnext))delete Pnext[k];Object.assign(Pnext,P_DEFAULT);}
   Object.assign(Pnext,{cap,genTicks},PRESETS[preset]||{},params);
 }
