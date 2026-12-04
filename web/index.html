@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cazadores virtuales · neuroevolución inmune en un microambiente tumoral</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0e13; --panel:#141921; --panel2:#1b212b; --ink:#e9eef5; --mut:#93a1b2; --line:#283040;
+  --acc:#4cc9d6; --good:#74e39b; --warn:#f0c661; --bad:#ff6b7a; --vio:#c08bff; --ochre:#d9a441;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25);
+  --canvasbg:#05070a;
+}
+@media (prefers-color-scheme: light){
+  :root{--bg:#eef1f5;--panel:#fff;--panel2:#f6f8fa;--ink:#141a21;--mut:#5a6775;--line:#dbe1e8;
+    --acc:#0b7d8a;--good:#19793f;--warn:#9a6a00;--bad:#c43240;--vio:#7a3fc0;--ochre:#9a6f12;
+    --shadow:0 1px 2px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.08);--canvasbg:#0b0f15;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+header{padding:20px 22px 10px;max-width:1500px;margin:0 auto}
+h1{font-size:21px;margin:0 0 3px;font-weight:600;letter-spacing:-.2px}
+.sub{margin:0;color:var(--mut);font-size:13.5px;max-width:78ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;grid-template-rows:auto auto;gap:16px;
+  padding:10px 22px 32px;max-width:1500px;margin:0 auto;align-items:start}
+#stage{grid-column:1;grid-row:1}
+.side{grid-column:2;grid-row:1 / span 2}
+.bottom{grid-column:1;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;min-width:0}
+@media (max-width:1180px){.bottom{grid-template-columns:1fr}}
+@media (max-width:1060px){main{grid-template-columns:minmax(0,1fr)}
+  #stage,.side,.bottom{grid-column:1;grid-row:auto}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.card+.card{margin-top:0}
+h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 10px;font-weight:600}
+#world{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:9px;background:var(--canvasbg)}
+#stage{position:relative}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:11px}
+button,select{font:inherit;font-size:13px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);
+  border-radius:8px;padding:6px 11px;cursor:pointer;transition:.15s border-color,.15s background}
+button:hover,select:hover{border-color:var(--acc)}
+button.on{background:var(--acc);border-color:var(--acc);color:#04161a;font-weight:600}
+@media (prefers-color-scheme: light){button.on{color:#fff}}
+.sep{width:1px;height:20px;background:var(--line);margin:0 3px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+.stat b{display:block;font-size:17px;font-weight:600;font-family:"IBM Plex Mono",monospace;
+  font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.5px}
+.stat span{font-size:10.5px;color:var(--mut);letter-spacing:.2px}
+canvas.chart{width:100%;height:104px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:5px 13px;font-size:12px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.legend .sq{border-radius:2px}
+#insight p{margin:0 0 8px;font-size:13.5px}
+#insight p:last-child{margin:0}
+#insight b{font-weight:600}
+.row{display:grid;grid-template-columns:132px 1fr 46px;gap:9px;align-items:center;margin:5px 0;font-size:12.8px}
+.row input[type=range]{width:100%;accent-color:var(--acc)}
+.row output{text-align:right;color:var(--mut);font-family:"IBM Plex Mono",monospace;font-size:12px}
+.note{font-size:12px;color:var(--mut);line-height:1.5}
+details summary{cursor:pointer;color:var(--acc);font-size:12.8px;font-weight:500;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"▸ ";display:inline-block;transition:.15s transform}
+details[open] summary::before{transform:rotate(90deg)}
+details .body{padding-top:9px;font-size:12.8px;color:var(--ink)}
+details ul{padding-left:17px;margin:6px 0}
+details li{margin:4px 0}
+table.units{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+table.units td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);color:var(--mut);vertical-align:top}
+table.units td:first-child{color:var(--ink);white-space:nowrap}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);
+  padding:7px 13px;border-radius:9px;font-size:12.8px;opacity:0;transition:opacity .25s;pointer-events:none;box-shadow:var(--shadow)}
+.tag{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;
+  font-size:11.5px;font-family:"IBM Plex Mono",monospace;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cazadores virtuales</h1>
+  <p class="sub">Linfocitos cuyos rasgos evolucionan dentro de un microambiente tumoral con mecánica medida: colágeno con umbral de poro, fibras que guían la migración, rigidez, estrés sólido que comprime los vasos, CAFs que alternan entre depositar colágeno y secretar CXCL12, y Tregs. Detectan blancos sólo a escala de contacto y dejan clones de memoria entre rondas. El tumor muta, es seleccionado por la presión inmune y recidiva desde lo que sobrevive.</p>
+</header>
+<main>
+  <section class="card" id="stage">
+    <canvas id="world" width="900" height="675"></canvas>
+    <div id="toast"></div>
+    <div class="bar">
+      <button id="play" class="on">⏸ Pausa</button>
+      <span class="sep"></span>
+      <button data-speed="1" class="on">×1</button>
+      <button data-speed="4">×4</button>
+      <button data-speed="0">Turbo</button>
+      <span class="sep"></span>
+      <select id="fieldSel" title="Campo de fondo">
+        <option value="ecm">Matriz (colágeno)</option>
+        <option value="chemo">Quimiocina CXCL9/10</option>
+        <option value="tgf">TGF-β</option>
+        <option value="ifng">IFN-γ</option>
+        <option value="oxy">Oxígeno / hipoxia</option>
+        <option value="cxcl12">CXCL12 (retención)</option>
+        <option value="stiff">Rigidez (kPa)</option>
+        <option value="stress">Estrés sólido</option>
+        <option value="pore">Poro accesible</option>
+        <option value="fib">Fibras (orientación)</option>
+        <option value="none">Sin campo</option>
+      </select>
+      <label class="note"><input type="checkbox" id="trails" style="accent-color:var(--acc)"> trayectorias</label>
+      <span class="sep"></span>
+      <button id="reset">Nueva población</button>
+      <button id="copy">Exportar campeón</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:#ff6b7a"></i>tumor MHC-I⁺ antígeno⁺</span>
+      <span><i style="background:#ff9e57"></i>tumor antígeno⁻</span>
+      <span><i style="background:#c08bff"></i>tumor MHC-I⁻ (escape)</span>
+      <span><i style="background:#5f7d6c"></i>epitelio sano</span>
+      <span><i class="sq" style="background:#d9a441"></i>myCAF (colágeno)</span>
+      <span><i class="sq" style="background:#c08bff"></i>iCAF (CXCL12)</span>
+      <span><i class="sq" style="background:#7b3b48"></i>vaso</span>
+      <span><i style="background:#4cc9d6"></i>CD8 (TCR)</span>
+      <span><i style="background:#f0c661"></i>NK (falta de lo propio)</span>
+      <span><i style="background:#9aa7b5"></i>Treg</span>
+      <span>halo blanco = PD-L1 · anillo verde = campeón · anillo punteado morado = clon de memoria</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>Ronda de selección</h2>
+      <div class="stats">
+        <div class="stat"><b id="sGen">0</b><span>generación</span></div>
+        <div class="stat"><b id="sTime">0 h</b><span>tiempo simulado</span></div>
+        <div class="stat"><b id="sCan">0</b><span>tumor vivo</span></div>
+        <div class="stat"><b id="sKill">0</b><span>lisis</span></div>
+      </div>
+      <div class="stats" style="margin-top:7px">
+        <div class="stat"><b id="sMemPool">0</b><span>clones mem.</span></div>
+        <div class="stat"><b id="sMemAg">0</b><span>en campo</span></div>
+        <div class="stat"><b id="sMemMatch">—</b><span>empareja.</span></div>
+        <div class="stat"><b id="sMemKill">—</b><span>lisis m./n.</span></div>
+      </div>
+      <div class="stats" style="margin-top:7px">
+        <div class="stat"><b id="sKpd">—</b><span>lisis/CTL/día</span></div>
+        <div class="stat"><b id="sKappa">—</b><span>κ muerte/crec.</span></div>
+        <div class="stat"><b id="sDis">0</b><span>diseminadas</span></div>
+        <div class="stat"><b id="sTil">—</b><span>TIL/mm²</span></div>
+      </div>
+      <div class="note" style="margin-top:9px">1 paso = 20 s · 1 ronda ≈ 13 h · campo de 900 × 675 µm, 1 px = 1 µm.</div>
+    </div>
+
+    <div class="card">
+      <h2>Qué estrategia está surgiendo</h2>
+      <div id="insight"><p class="note">Las tendencias aparecen tras varias rondas. Con Turbo son unos segundos cada una.</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Aptitud · mejor y media</h2>
+      <canvas class="chart" id="cFit"></canvas>
+      <h2 style="margin-top:12px">Tumor al cierre de la ronda</h2>
+      <canvas class="chart" id="cTum"></canvas>
+      <h2 style="margin-top:12px">Genes de la población</h2>
+      <canvas class="chart" id="cGen"></canvas>
+      <div class="legend">
+        <span><i style="background:#4cc9d6"></i>sesgo TCR ↔ NKR</span>
+        <span><i style="background:#ff6b7a"></i>PD-1</span>
+        <span><i style="background:#d9a441"></i>MMP</span>
+        <span><i style="background:#74e39b"></i>IFN-γ</span>
+      </div>
+      <h2 style="margin-top:12px">Fenotipo del tumor superviviente</h2>
+      <canvas class="chart" id="cPhe"></canvas>
+      <div class="legend">
+        <span><i style="background:#c08bff"></i>fracción MHC-I⁻</span>
+        <span><i style="background:#ff9e57"></i>fracción antígeno⁻</span>
+        <span><i style="background:#e9eef5"></i>PD-L1 medio</span>
+      </div>
+    </div>
+
+  </aside>
+
+  <div class="bottom">
+    <div class="card">
+      <h2>Microambiente</h2>
+      <select id="preset" style="width:100%">
+        <option value="pdac">Páncreas (PDAC) · desmoplásico, hipovascular, frío</option>
+        <option value="tnbc">Mama triple negativo · proliferativo, PD-L1 alto</option>
+        <option value="mel">Melanoma · muy antigénico, control caliente</option>
+        <option value="custom">Personalizado</option>
+      </select>
+      <div class="note" id="presetNote" style="margin:8px 0 4px"></div>
+      <div id="sliders"></div>
+      <p class="note" style="margin:8px 0 0">Los cambios se aplican en la siguiente ronda.</p>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Reglas del modelo y qué está simplificado</summary>
+        <div class="body">
+          <p style="margin:0 0 7px"><b>Cómo se mueve cada linfocito.</b> Caminata persistente con
+          sesgo quimiotáctico y arresto al contacto: gira hacia el gradiente lateral de quimiocina
+          con una ganancia que evoluciona, mantiene la dirección con una persistencia que también
+          evoluciona, y se detiene al reconocer un blanco. En este microambiente supera a un
+          controlador neuronal recurrente de 365 pesos evolucionado con el mismo presupuesto,
+          por lo que se adoptó como modelo de agente; el controlador sigue disponible con
+          <span class="tag">policy:1</span> para reproducir esa comparación. Lo que percibe: gradiente de quimiocina al frente y a los lados, densidad de colágeno aquí y adelante, TGF-β, oxígeno, blanco más reconocible (seno y coseno del ángulo, distancia, grado de reconocimiento), si está acoplado, energía, agotamiento y supresión por Treg. Decide giro, velocidad, formar sinapsis y secretar MMP.</p>
+          <p style="margin:0 0 7px"><b>Los cuatro genes que evolucionan</b>, cada uno con su costo:</p>
+          <ul>
+            <li><b>Sesgo TCR ↔ NKR.</b> El brazo TCR reconoce antígeno presentado en MHC-I; el brazo NKR reconoce la falta de MHC-I. Es un mismo recurso repartido, así que ningún clon cubre los dos escapes a la vez.</li>
+            <li><b>PD-1.</b> Alto: se agota frente a PD-L1. Bajo: pierde tolerancia periférica y lisa epitelio sano.</li>
+            <li><b>MMP.</b> Degrada colágeno y permite cruzar el estroma, con costo energético y reposición continua por los CAFs.</li>
+            <li><b>IFN-γ.</b> Restaura la presentación de MHC-I (ayuda al brazo TCR, le quita blancos al NKR) y, a la vez, induce PD-L1 en el tumor: resistencia adaptativa.</li>
+          </ul>
+          <p style="margin:7px 0"><b>El microambiente.</b> Los linfocitos extravasan por los vasos, no caen del cielo; el núcleo es hipovascular e hipóxico y ahí la lisis rinde menos. Los CAFs secretan colágeno y TGF-β y reponen la matriz degradada. Los Tregs patrullan la periferia tumoral y suprimen localmente. La muerte requiere sinapsis sostenida, con probabilidad por paso y apoptosis con retraso, no un disparo instantáneo.</p>
+          <p style="margin:7px 0"><b>La infiltración es un flujo, no una dotación.</b> Los
+          efectores extravasan de los vasos durante toda la ronda, a una tasa que depende de la
+          perfusión, de la quimiocina local y de la activación endotelial por IFN-γ. La ronda
+          arranca con unos pocos y la densidad de linfocitos se construye sola, de modo que deja
+          de ser un parámetro y pasa a ser un resultado, además medible en imagen. Una fracción
+          de los vasos es intratumoral: son los únicos que el estrés sólido puede colapsar.</p>
+          <p style="margin:7px 0"><b>Memoria inmunológica.</b> Al cerrar cada ronda, los clones que
+          de verdad lisaron dejan descendencia de memoria que guarda el fenotipo de lo que
+          encontraron. Esos clones se reclutan en rondas siguientes, llegan antes a su tasa lítica,
+          resisten mejor el agotamiento y una fracción ya reside en el tejido en vez de extravasar.
+          La ventaja de un clon tipo T es estrictamente dependiente de que el antígeno contra el
+          que se formó siga presentado: si el tumor lo perdió, esa memoria no sirve. Los clones
+          tipo NK conservan una ventaja entrenada, débil y no específica. La memoria se desgasta
+          ronda tras ronda.</p>
+          <p style="margin:7px 0"><b>El tumor evoluciona.</b> MHC-I, antígeno y PD-L1 son heredables con mutación al dividirse, así que lo que queda vivo al final de cada ronda es lo que la presión inmune dejó pasar.</p>
+          <p style="margin:7px 0"><b>Lo que está comprimido o ausente</b>, y conviene no sobreinterpretar:</p>
+          <ul>
+            <li>La proliferación tumoral va acelerada ~50× respecto a un tiempo de duplicación de días, para que quepa en una ronda.</li>
+            <li>La selección actúa sobre la red completa de un clon entre rondas; no es maduración de afinidad ni expansión clonal real.</li>
+            <li>La evolución actúa sobre ocho rasgos interpretables (reconocimiento TCR↔NKR,
+              PD-1, MMP, IFN-γ, deformabilidad, CXCR4, ganancia quimiotáctica y persistencia),
+              no sobre pesos opacos. Sigue sin ser selección clonal de repertorio.</li>
+            <li>El repertorio circulante del que salen los reclutas tiene tamaño fijo y no
+              modela diversidad de TCR ni expansión clonal en ganglio.</li>
+            <li>La densidad de linfocitos queda censurada por el tope de cómputo en los
+              microambientes calientes, así que el contraste frío/caliente real es mayor que
+              el que muestra el modelo.</li>
+            <li>La memoria es un compartimento fenomenológico: reproduce la respuesta secundaria (más rápida, más resistente, residente) sin modelar los programas transcripcionales que separan memoria central, efectora y residente.</li>
+            <li>La detección de blancos ocurre a 14 µm, escala de contacto, pero el barrido de superficie no está modelado receptor por receptor.</li>
+            <li>Sin ganglio linfático, sin cebado por células dendríticas, sin anticuerpos, sin complemento, sin macrófagos M1/M2, sin agotamiento transcripcional (TOX) ni checkpoints además de PD-1/PD-L1.</li>
+            <li>Geometría en 2D, un solo corte; difusión isotrópica y sin flujo intersticial ni presión.</li>
+            <li>Los parámetros son plausibles en orden de magnitud, no ajustados a datos. Es un banco de hipótesis, no un predictor.</li>
+          </ul>
+          <table class="units">
+            <tr><td>paso</td><td>20 s · ronda de 2300 pasos ≈ 12.8 h</td></tr>
+            <tr><td>píxel</td><td>1 µm · campo 900 × 675 µm</td></tr>
+            <tr><td>velocidad máx.</td><td>≈ 5.4 µm/min en estroma laxo (orden de la migración intersticial de linfocitos T)</td></tr>
+            <tr><td>célula</td><td>8–10 µm de diámetro</td></tr>
+            <tr><td>difusión</td><td>quimiocina &gt; IFN-γ &gt; TGF-β, con decaimiento; alcances de decenas a cientos de µm</td></tr>
+          </table>
+        </div>
+      </details>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ===================== Mundo ===================== */
+const W=900,H=675,G=9,GX=100,GY=75,NG=GX*GY;      // 1 px = 1 µm
+const B=25,BX=36,BY=27;                            // buckets
+const NSENS=21,NREC=4,NIN=NSENS+NREC,NH=12,NOUT=5,NW=NIN*NH+NOUT*(NH+1);
+const RSCAN=14;        // detección a escala de contacto
+const POP=36,ELITE=4,NTREG=10;
+const TICK_S=20;                                   // segundos por paso
+
+/* ---------- Mecanobiología: constantes con fuente ----------
+ * COL_MIN/MAX  densidad de colágeno en mg/mL que mapea ecm∈[0,1] (rango de Sadjadi 2020)
+ * V0,VSLOPE    v(ρ)=V0−VSLOPE·ρ µm/min, ajuste a Sadjadi 2020 (10.2/7.2/5.4 a 2/4/5 mg/mL)
+ * PORE0        sección de poro en matriz laxa, µm²
+ * PORE_CRIT    sección crítica bajo la cual la migración se abole sin proteólisis
+ *              ni deformación nuclear (Wolf 2013: 2–3 µm² en T-blasts)
+ * DMG_HALF     vida media del daño subletal, min (Weigelin 2021: golpes útiles si <50 min)
+ * DMG_HITS     golpes subletales necesarios para la muerte (Weigelin 2021: ≥3)
+ */
+const COL_MIN=1,COL_MAX=6,V0=13.4,VSLOPE=1.6;
+const PORE0=28,PORE_CRIT=3.0,PORE_W=1.2;
+const DMG_HALF=50,DMG_HITS=3;
+const R_DIV=5.9,R_GROW=0.0100;     // radio de división y crecimiento por paso (µm).
+// La fase de crecimiento dura (R_DIV−4.2)/R_GROW ≈ 170 pasos ≈ 57 min, coherente con el
+// tiempo de duplicación efectivo una vez aplicada la aceleración declarada.
+const PX_PER_TICK=TICK_S/60;                       // µm/min → px por paso
+
+const PRESETS={
+  pdac:{stroma:.90,caf:.85,vessel:.30,mhcLoss:.28,antigen:.40,pdl1:.35,tgf:.85,treg:.80,
+    doublingH:72,tacs:.15,xlink:.80,icaf:.55,confine:.70,vesselIn:.12,
+    note:"Colágeno denso y entrecruzado, fibras alineadas en cápsula, CAFs abundantes con programa iCAF fuerte (CXCL12), pocos vasos comprimidos por estrés sólido."},
+  tnbc:{stroma:.45,caf:.40,vessel:.70,mhcLoss:.22,antigen:.68,pdl1:.70,tgf:.45,treg:.55,
+    doublingH:40,tacs:.55,xlink:.45,icaf:.40,confine:.40,vesselIn:.35,
+    note:"Proliferativo y bien irrigado, fibras más radiales: la barrera principal es el agotamiento, no el acceso."},
+  mel:{stroma:.18,caf:.15,vessel:.80,mhcLoss:.18,antigen:.95,pdl1:.55,tgf:.22,treg:.40,
+    doublingH:48,tacs:.60,xlink:.20,icaf:.25,confine:.20,vesselIn:.45,
+    note:"Muy antigénico, poco estroma y bien irrigado: el caso caliente, control positivo."}
+};
+const SL=[
+  ["stroma","Colágeno",0,1,.01,v=>v.toFixed(2)],
+  ["xlink","Entrecruzado",0,1,.01,v=>v.toFixed(2)],
+  ["tacs","Fibras radiales",0,1,.01,v=>v.toFixed(2)],
+  ["caf","CAFs",0,1,.01,v=>v.toFixed(2)],
+  ["icaf","Programa iCAF",0,1,.01,v=>v.toFixed(2)],
+  ["confine","Confinamiento",0,1,.01,v=>v.toFixed(2)],
+  ["vessel","Vascularidad",0,1,.01,v=>v.toFixed(2)],
+  ["mhcLoss","Pérdida MHC-I",0,1,.01,v=>v.toFixed(2)],
+  ["antigen","Antigenicidad",0,1,.01,v=>v.toFixed(2)],
+  ["pdl1","PD-L1 basal",0,1,.01,v=>v.toFixed(2)],
+  ["tgf","TGF-β",0,1,.01,v=>v.toFixed(2)],
+  ["treg","Tregs",0,1,.01,v=>v.toFixed(2)],
+  ["doublingH","Duplicación (h)",12,240,4,v=>v.toFixed(0)]
+];
+const NMEM=8;
+let P=Object.assign({cap:620,genTicks:2300,memory:1,memBonus:1,agLoss:0.0050,
+  accel:50,          // aceleración de la proliferación respecto al tiempo real, explícita
+  // Modelo de agente por defecto: caminata persistente con sesgo quimiotáctico y arresto al
+  // contacto, con ganancia y persistencia evolucionadas. Se eligió sobre el controlador
+  // neuronal recurrente porque lo supera con claridad (analysis/policy_contest.mjs) y porque
+  // ocho rasgos interpretables son calibrables, mientras que 365 pesos no lo son.
+  policy:0,          // 1 = red neuronal recurrente (conservada para reproducir la comparación)
+  recur:1,           // 0 = misma red sin memoria de trabajo (contexto forzado a cero)
+  immunity:1,        // escala de eficacia efectora. 0 = linfocitos incapaces de lisar
+                     // (control de selección); >1 = efectores más líticos
+  // Reclutamiento: la infiltración es un flujo, no una dotación fija. Los efectores
+  // extravasan de los vasos durante toda la ronda, a una tasa que depende de la perfusión
+  // (un vaso comprimido por estrés sólido recluta menos), de la quimiocina local y de la
+  // activación endotelial por IFN-γ. La densidad de linfocitos deja de ser un parámetro y
+  // pasa a ser un resultado, que además es medible en imagen.
+  vesselIn:0.35,     // fracción de vasos intratumorales, los que el estrés puede colapsar
+  recruit:0.022,     // escala de la tasa de extravasación por vaso y por paso
+  // Anergia endotelial: los vasos intratumorales expresan menos moléculas de adhesión
+  // (ICAM-1, VCAM-1) bajo VEGF, y el IFN-γ la revierte (Griffioen et al., Cancer Res 1996).
+  // 0 = sin anergia; 1 = el vaso intratumoral no recluta salvo con IFN-γ local.
+  anergy:0.70,
+  nSeed:8,           // efectores presentes al inicio de la ronda
+  maxAgents:150,     // tope por costo de cómputo; si se satura, la densidad queda censurada
+  burn:0.35,         // escala del gasto energético del linfocito
+  invRate:0.00030,   // propensión invasiva basal al soltarse el confinamiento
+  // Migrar o dividirse (go-or-grow): la célula en estado invasivo no prolifera, y vuelve al
+  // estado epitelial a tasa metRate por paso (vida media ≈ 0.69/metRate pasos; 0.002 ≈ 2 h).
+  // Sin esto, con tejido continuo las invasivas seguían dividiéndose y formaban un halo
+  // difuso que rodeaba todos los vasos, de modo que el estroma dejaba de existir como barrera.
+  goOrGrow:1,metRate:0.0020,
+  pressCrit:1.0,     // presión por encima de la cual una célula tumoral deja de dividirse
+  soft0:0.30,glyco0:0.20,   // rasgos mecánicos iniciales del tumor
+  wHealthy:3,        // peso del daño al epitelio sano en la aptitud, explícito y barrible
+  cxcr4block:0,      // 1 = bloqueo tipo AMD3100: anula la retención por CXCL12
+  evolve:1,          // 0 = repertorio congelado. Obligatorio al probar intervenciones:
+                     // un paciente no puede evolucionar su repertorio en semanas, así que
+                     // dejar evolucionar durante la terapia sobreestima la adaptación.
+  // Dinámica del repertorio entre rondas. clonal=1: expansión y contracción clonal, cada
+  // clon tiene una frecuencia en el repertorio circulante, se recluta en proporción a ella,
+  // se expande por cada lisis que logran sus células y se contrae sin estímulo; la tolerancia
+  // periférica elimina a los que dañan epitelio sano. clonal=0: algoritmo genético con élite y
+  // torneo, conservado para reproducir resultados anteriores.
+  clonal:1,
+  expand:0.0040,     // frecuencia que gana un clon por cada lisis de sus células
+  contract:0.15,     // contracción por ronda de un clon efector sin estímulo
+  memContract:0.03,  // contracción por ronda de un clon con memoria: la memoria es longeva
+  nNaive:2,          // clones naíf nuevos por ronda (salida tímica)
+  nVariant:2,        // subclones por ronda que diversifican el fenotipo de los que se expanden
+  // Quimiocina CXCL9/10. Es inducida por IFN-γ, no un atributo de toda célula tumoral: con
+  // emisión constante el tumor frío atraía igual que el caliente. chemoBasal es la emisión sin
+  // inflamación y chemoIfn la que añade el IFN-γ local de las sinapsis.
+  chemoBasal:0.30,
+  chemoIfn:1.50,
+  // Tejido continuo. continuo=1: la ronda cierra la actualización del repertorio pero el
+  // tejido sigue (tumor, estroma remodelado, efectores vivos). La distribución espacial de
+  // los linfocitos puede entonces llegar a estado estacionario entre influjo y muerte, que es
+  // lo que se mide en imagen. continuo=0: cada ronda reinicia el tejido desde la recidiva.
+  continuo:0
+},PRESETS.pdac);
+let Pnext=Object.assign({},P);
+
+const S={
+  ecm:new Float32Array(NG),ecm0:new Float32Array(NG),ecmBase:new Float32Array(NG),
+  xl:new Float32Array(NG),
+  chemo:new Float32Array(NG),cxcl12:new Float32Array(NG),
+  tgf:new Float32Array(NG),ifng:new Float32Array(NG),oxy:new Float32Array(NG),
+  perf:new Float32Array(NG),stress:new Float32Array(NG),supp:new Float32Array(NG),
+  fibA:new Float32Array(NG),fibS:new Float32Array(NG),
+  tmp:new Float32Array(NG),
+  cells:[],cafs:[],vessels:[],agents:[],tregs:[],fade:[],seed:null,relapse:false,snapshot:null,
+  memory:[],disseminated:0,
+  bk:Array.from({length:BX*BY},()=>[]),
+  tick:0,gen:0,hist:[],genomes:null,champ:null,comp0:null
+};
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+function gauss(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())}
+const gi=(x,y)=>clamp((y/G)|0,0,GY-1)*GX+clamp((x/G)|0,0,GX-1);
+const bidx=(x,y)=>clamp((y/B)|0,0,BY-1)*BX+clamp((x/B)|0,0,BX-1);
+function forNear(x,y,r,fn){
+  const i0=clamp(((x-r)/B)|0,0,BX-1),i1=clamp(((x+r)/B)|0,0,BX-1);
+  const j0=clamp(((y-r)/B)|0,0,BY-1),j1=clamp(((y+r)/B)|0,0,BY-1);
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const b=S.bk[j*BX+i];for(let k=0;k<b.length;k++)fn(b[k]);}
+}
+const chemoAt=(x,y)=>S.chemo[gi(x,y)];
+const cxclAt=(x,y)=>S.cxcl12[gi(x,y)];
+const tgfAt=(x,y)=>Math.tanh(S.tgf[gi(x,y)]*0.5);
+
+/* ---------- Leyes mecánicas ---------- */
+const colMgml=e=>COL_MIN+(COL_MAX-COL_MIN)*e;              // ecm → mg/mL
+/** Velocidad libre de un linfocito en colágeno de densidad e, en px/paso (Sadjadi 2020). */
+const vFree=e=>Math.max(0.5,V0-VSLOPE*colMgml(e))*PX_PER_TICK;
+/** Sección de poro efectiva, µm²: la matriz densa y entrecruzada la cierra; la MMP la abre. */
+/* La proteólisis reduce la densidad efectiva del colágeno, no añade una apertura constante:
+ * con el término aditivo anterior, secretar MMP abría la barrera aunque la matriz fuera
+ * arbitrariamente densa, que es justo lo que el límite de Wolf 2013 dice que no ocurre. */
+const poreArea=(e,xl,mmp)=>{
+  const eEff=Math.max(0,e*(1-0.62*mmp));
+  return PORE0*Math.pow(Math.max(0,1-eEff),2)/(1+1.5*xl*(1-0.5*mmp));
+};
+/** Puerta estérica de Wolf 2013: por debajo de la sección crítica la migración se abole.
+ *  La deformabilidad nuclear baja ese umbral; la proteólisis ensancha el poro. */
+const poreGate=(A,squeeze)=>{
+  const s=1/(1+Math.exp(-(A-PORE_CRIT*(1-0.65*squeeze))/PORE_W));
+  // La sigmoide sola nunca llega a cero: con sección nula seguiría dejando pasar ~29%, lo que
+  // contradice el límite físico. El factor de abajo la cierra de verdad cuando no hay poro.
+  return s*Math.min(1,A/PORE_CRIT);
+};
+/** Rigidez local en kPa: páncreas normal ~1–2, PDAC desmoplásico ~10. */
+const stiffness=k=>0.8+10*S.ecm[k]*(0.5+0.5*S.xl[k]);
+/* ===================== Genomas ===================== */
+function newGenome(){
+  const w=new Float32Array(NW);for(let i=0;i<NW;i++)w[i]=gauss()*0.6;
+  return {w,tcr:Math.random(),pd1:Math.random(),mmp:Math.random(),ifng:Math.random(),
+    squeeze:Math.random(),      // deformabilidad nuclear y tracción: cruzar poros estrechos
+    cxcr4:Math.random(),        // sensibilidad a CXCL12: alta = retenido en el estroma
+    kchemo:Math.random(),       // ganancia quimiotáctica   ┐ sólo se expresan en la política
+    persist:Math.random(),      // persistencia direccional ┘ simple, para que compita optimizada
+    n:1/POP};                   // frecuencia del clon en el repertorio circulante
+}
+const GENES=["tcr","pd1","mmp","ifng","squeeze","cxcr4","kchemo","persist"];
+const cloneG=g=>{const c={w:new Float32Array(g.w),n:g.n??1/POP};for(const k of GENES)c[k]=g[k];return c};
+/** Subclon: mismo programa con variación fenotípica pequeña (diferenciación, no mutación del TCR). */
+function variantOf(g){
+  const c=cloneG(g);
+  for(const k of GENES)c[k]=clamp(c[k]+gauss()*0.04,0,1);
+  for(let i=0;i<NW;i++)if(Math.random()<0.08)c.w[i]+=gauss()*0.35;
+  return c;
+}
+/**
+ * Clon que llega del repertorio circulante. En modo clonal, en proporción a su frecuencia.
+ * En modo GA, de una baraja: cada genoma recibe el mismo número de oportunidades, de modo que
+ * ninguno se descarta sin haber sido evaluado (con muestreo uniforme, hasta 10 de 36 genomas
+ * nunca llegaban al tejido en una ronda de PDAC y desaparecían sin aptitud).
+ */
+function pickClone(){
+  const gs=S.genomes;
+  if(P.clonal){
+    let tot=0;for(const g of gs)tot+=g.n;
+    let u=Math.random()*tot;
+    for(const g of gs){u-=g.n;if(u<=0)return g}
+    return gs[gs.length-1];
+  }
+  if(!S.deck||!S.deck.length){
+    S.deck=gs.map((_,i)=>i);
+    for(let i=S.deck.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[S.deck[i],S.deck[j]]=[S.deck[j],S.deck[i]];}
+  }
+  return gs[S.deck.pop()];
+}
+
+function spawnPoint(){
+  if(S.vessels.length){
+    const v=S.vessels[Math.random()*S.vessels.length|0],a=Math.random()*6.283,r=v.r*Math.random();
+    return {x:clamp(v.x+r*Math.cos(a),5,W-5),y:clamp(v.y+r*Math.sin(a),5,H-5)};
+  }
+  return {x:Math.random()*W,y:Math.random()*H};
+}
+/**
+ * Emparejamiento entre lo que un clon de memoria lisó en su momento y el tumor de ahora.
+ * Si el tumor perdió el antígeno contra el que se formó la memoria, esto cae y
+ * la respuesta secundaria deja de tener ventaja.
+ */
+function memMatch(mem,comp){
+  if(!mem)return 0;
+  const curAg=Math.max(0,1-comp.noag-comp.loss);
+  // Memoria tipo T: estrictamente dependiente de que el antígeno contra el que se formó
+  // siga presentado sobre MHC-I. Si el tumor lo perdió, esta componente vale cero.
+  const agOk=mem.spec.ag>0.05?clamp(curAg/mem.spec.ag,0,1):0;
+  const mhcOk=mem.spec.mhc>0.05?clamp(comp.mhc/mem.spec.mhc,0,1):1;
+  const specific=agOk*mhcOk;
+  // Memoria entrenada tipo NK: real pero débil, y no depende del antígeno.
+  const trained=0.25*clamp(1-comp.mhc/0.95,0,1);
+  const t=mem.g.tcr;
+  return clamp(t*specific+(1-t)*trained,0,1)*mem.strength;
+}
+function makeAgent(g,vessel){
+  let origen="periferico";
+  // memBonus=0 recluta los mismos clones pero sin ventaja secundaria: control para separar
+  // la persistencia clonal (son genomas probados) de la memoria propiamente dicha.
+  const m=memMatch(g.mem,S.comp0||{noag:0,loss:0,mhc:MHC0})*(P.memBonus??1);
+  let p;
+  if(m>0&&Math.random()<m){origen="residente"; // memoria residente: ya está en el tejido
+    const a0=Math.random()*6.283,r=95+Math.random()*70;
+    p={x:clamp(W/2+r*Math.cos(a0),5,W-5),y:clamp(H/2+r*Math.sin(a0),5,H-5)};
+  }else if(vessel){origen=vessel.intra?"intratumoral":"periferico";
+    const a1=Math.random()*6.283,r1=vessel.r*Math.random();
+    p={x:clamp(vessel.x+r1*Math.cos(a1),5,W-5),y:clamp(vessel.y+r1*Math.sin(a1),5,H-5)};
+  }else p=spawnPoint();
+  return {g,x:p.x,y:p.y,h:Math.random()*6.283,e:1,ex:0,eng:0,tgt:null,
+    kills:0,hits:0,hk:0,aliveTicks:0,dead:false,out:new Float32Array(NOUT),
+    ctx:new Float32Array(NREC),                  // memoria de trabajo, se realimenta cada paso
+    mem:m,origen,                                // 0 = naíf; >0 = respuesta secundaria
+    ks_n:0,ks_ag:0,ks_mhc:0,                     // fenotipo de lo que va lisando
+    auto:0.42*(1-g.pd1)*(1-g.pd1),trail:[]};
+}
+// MHC-I: mhcGene irreversible (escape genético); mhc = nivel presentado, inducible por IFN-γ
+const MHC0=0.75;   // presentación basal de MHC-I sin IFN-γ
+/* Rasgos mecánicos del tumor, heredables y bajo selección, igual que los moleculares:
+ *  soft   blandura cortical. Las células con menos actomiosina resisten mejor la lisis
+ *         (Tello-Lafoz et al., Immunity 2021) y se deforman mejor para invadir, pero se
+ *         comprimen más y dejan de dividirse antes bajo presión.
+ *  glyco  grosor del glicocálix. Estorba físicamente la sinapsis inmunológica (mecánica
+ *         del glicocálix, Paszek), al precio de un radio efectivo mayor. */
+const newCancer=(x,y,mhcGene,ag,pdl1g,soft=0.3,glyco=0.2)=>({k:1,x,y,
+  mhcGene,mhc:mhcGene?MHC0:0,ag,pdl1g,pdl1:pdl1g,soft,glyco,
+  r:4.2,fx:0,fy:0,press:0,alive:true,dy:0,dmg:0});
+
+/* ===================== Inicialización ===================== */
+function initWorld(){
+  P=Object.assign({},Pnext);
+  const cx=W/2,cy=H/2,R=70;
+  S.cells=[];S.cafs=[];S.vessels=[];S.tregs=[];S.fade=[];S.tick=0;S.disseminated=0;S.snapshot=null;
+
+  // vasos: periferia irrigada, núcleo hipovascular
+  // Una fracción de los vasos es intratumoral. Importa porque son los únicos que el estrés
+  // sólido puede colapsar: con toda la vasculatura peritumoral, la compresión no tiene por
+  // dónde excluir inmunidad, y el PDAC es hipovascular en parte por ese colapso.
+  const nv=Math.round(4+10*P.vessel);
+  const nIn=Math.round(nv*P.vesselIn);
+  for(let i=0;i<nv;i++){
+    const a=Math.random()*6.283;
+    let d;
+    if(i<nIn)d=12+Math.random()*(R-18);                    // dentro del nido
+    else{
+      // Peritumorales: pegados al margen, que es donde de verdad está la vasculatura que
+      // recluta. Antes quedaban a 240–300 µm, con quimiocina casi nula, y el reclutamiento
+      // acababa dominado por el único vaso intratumoral.
+      d=R+95+Math.random()*95;                              // en el estroma externo
+      if(Math.random()<0.2)d=R+200+Math.random()*90;         // algunos más lejanos
+    }
+    S.vessels.push({x:clamp(cx+d*Math.cos(a),20,W-20),y:clamp(cy+d*Math.sin(a),20,H-20),
+      r:(i<nIn?6:9)+Math.random()*7,intra:i<nIn});
+  }
+  // CAFs en la corona desmoplásica, con estado myCAF↔iCAF
+  const nc=Math.round(110*P.caf);
+  for(let i=0;i<nc;i++){
+    const a=Math.random()*6.283,r=R+10+Math.random()*70;
+    S.cafs.push({x:clamp(cx+r*Math.cos(a),4,W-4),y:clamp(cy+r*Math.sin(a),4,H-4),
+      ph:Math.random()*6.283,
+      my:clamp(1-P.icaf+gauss()*0.15,0,1)});      // 1 = myCAF (colágeno), 0 = iCAF (CXCL12)
+  }
+  // matriz: densidad, entrecruzado y orientación de fibras
+  // tacs=0 → fibras tangenciales al nido (cápsula tipo TACS-2, atrapan al linfocito dando vueltas)
+  // tacs=1 → fibras radiales (tipo TACS-3, autopistas que entran y salen del nido)
+  for(let jj=0;jj<GY;jj++)for(let ii=0;ii<GX;ii++){
+    const x=(ii+.5)*G,y=(jj+.5)*G,dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy)||1;
+    // El estroma desmoplásico es un compartimento ancho con los nidos embebidos, no una
+    // cáscara delgada: con la banda estrecha anterior el linfocito cruzaba 20–40 µm y la
+    // barrera no podía excluir a nadie.
+    const ring=Math.exp(-(((d-R-75)/85)**2));
+    const v=clamp(P.stroma*(d<R?0.40+0.60*ring:ring)+0.04*Math.random(),0,1);
+    const k=jj*GX+ii;
+    S.ecm[k]=v;S.ecm0[k]=v;S.ecmBase[k]=v;S.xl[k]=clamp(P.xlink*ring+0.05,0,1);
+    const rad=Math.atan2(dy,dx), tan=rad+Math.PI/2;
+    S.fibA[k]=P.tacs>Math.random()?rad:tan;                 // mezcla radial/tangencial
+    S.fibS[k]=clamp(ring*(0.35+0.65*P.xlink),0,1);          // anisotropía donde hay cápsula
+    S.chemo[k]=0;S.cxcl12[k]=0;S.tgf[k]=0;S.ifng[k]=0;S.supp[k]=0;S.stress[k]=0;
+  }
+  computePerfusion();
+  // nido tumoral: recidiva desde clones residuales, o lesión nueva
+  S.relapse=!!(S.seed&&S.seed.length>=5);
+  for(let n=0;n<85;n++){
+    const a=Math.random()*6.283,r=R*Math.sqrt(Math.random());
+    let mg,ag,pd,sf,gl;
+    if(S.relapse){
+      const s0=S.seed[Math.random()*S.seed.length|0];
+      mg=s0.mhcGene&&Math.random()>0.004;
+      ag=s0.ag?Math.random()>0.004:Math.random()<0.05;
+      pd=clamp(s0.pdl1g+gauss()*0.05,0,1);
+      sf=clamp(s0.soft+gauss()*0.05,0,1);gl=clamp(s0.glyco+gauss()*0.05,0,1);
+    }else{mg=Math.random()>P.mhcLoss; ag=Math.random()<P.antigen; pd=clamp(P.pdl1+gauss()*0.12,0,1);
+      sf=clamp(P.soft0+gauss()*0.08,0,1);gl=clamp(P.glyco0+gauss()*0.08,0,1);}
+    S.cells.push(newCancer(cx+r*Math.cos(a),cy+r*Math.sin(a),mg,ag,pd,sf,gl));
+  }
+  let n=0;while(n<300){
+    const x=12+Math.random()*(W-24),y=12+Math.random()*(H-24);
+    if(Math.hypot(x-cx,y-cy)<R+55)continue;
+    S.cells.push({k:0,x,y,mhcGene:true,mhc:1,ag:false,pdl1:0,pdl1g:0,soft:0.3,glyco:0,
+      r:4.5,fx:0,fy:0,press:0,alive:true,dy:0,dmg:0});n++;
+  }
+  const nt=Math.round(NTREG*P.treg*1.3);
+  for(let i=0;i<nt;i++){
+    const a=Math.random()*6.283,r=R+Math.random()*80;
+    S.tregs.push({x:cx+r*Math.cos(a),y:cy+r*Math.sin(a),h:Math.random()*6.283});
+  }
+  if(!S.genomes)S.genomes=Array.from({length:POP},newGenome);
+  S.comp0=composition();
+  S.deck=null;
+  S.agents=Array.from({length:Math.max(1,P.nSeed)},()=>makeAgent(pickClone()));
+  for(let t=0;t<500;t++)updateFields();
+}
+/** Perfusión = vasos, menos la compresión por estrés sólido. De ahí sale el oxígeno. */
+function computePerfusion(){
+  const cx=W/2,cy=H/2,R=70;
+  for(let jj=0;jj<GY;jj++)for(let ii=0;ii<GX;ii++){
+    const x=(ii+.5)*G,y=(jj+.5)*G,k=jj*GX+ii;let o=0;
+    for(const v of S.vessels)o=Math.max(o,Math.exp(-(((x-v.x)**2+(y-v.y)**2)/(2*130*130))));
+    // estrés sólido comprime la luz vascular: el mecanismo por el que el estroma asfixia al tumor
+    const comp=1/(1+2.2*S.stress[k]);
+    S.perf[k]=o*comp;
+    const d=Math.hypot(x-cx,y-cy);
+    S.oxy[k]=clamp(0.18+0.82*S.perf[k]*(d<R?0.40:1),0,1);
+  }
+}
+function composition(){
+  let c=0,loss=0,noag=0,pd=0,pg=0,mhc=0,sf=0,gl=0,pr=0;
+  for(const x of S.cells)if(x.alive&&x.k===1){c++;if(!x.mhcGene)loss++;else if(!x.ag)noag++;
+    pd+=x.pdl1;pg+=x.pdl1g;mhc+=x.mhc;sf+=x.soft||0;gl+=x.glyco||0;pr+=x.press||0;}
+  return {n:c,loss:c?loss/c:0,noag:c?noag/c:0,pdl1:c?pd/c:0,pdl1g:c?pg/c:0,mhc:c?mhc/c:0,
+    soft:c?sf/c:0,glyco:c?gl/c:0,press:c?pr/c:0};
+}
+
+/* ===================== Campos ===================== */
+function diffuse(f,D,decay){
+  const t=S.tmp;
+  for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){
+    const k=j*GX+i,c=f[k];
+    const nb=(i>0?f[k-1]:c)+(i<GX-1?f[k+1]:c)+(j>0?f[k-GX]:c)+(j<GY-1?f[k+GX]:c);
+    t[k]=(c*(1-D)+nb*D*0.25)*decay;
+  }
+  f.set(t);
+}
+function updateFields(){
+  for(const c of S.cells)if(c.alive&&c.k===1){
+    const k=gi(c.x,c.y);
+    // CXCL9/10: emisión basal baja más la inducida por el IFN-γ local de las sinapsis
+    S.chemo[k]+=P.chemoBasal+P.chemoIfn*Math.tanh(S.ifng[k]*0.6);
+    S.tgf[k]+=0.02*P.tgf;
+  }
+  for(const f of S.cafs){
+    const k=gi(f.x,f.y);
+    S.tgf[k]+=0.05*P.tgf*f.my;                      // myCAF: TGF-β y colágeno
+    S.cxcl12[k]+=0.35*(1-f.my);                     // iCAF: CXCL12 retentiva (Feig 2013)
+    S.ecm0[k]=Math.min(1,S.ecm0[k]+0.0006*P.caf*f.my);
+    S.xl[k]=Math.min(1,S.xl[k]+0.00025*P.xlink*f.my);
+  }
+  for(const t of S.tregs){const k=gi(t.x,t.y);S.supp[k]+=0.5;S.tgf[k]+=0.03*P.tgf;}
+  // recambio: la matriz se repone hacia ecm0 y ecm0 decae hacia el basal del preset,
+  // de modo que la deposición de los CAFs no acumula de forma monótona
+  for(let k=0;k<NG;k++){
+    S.ecm[k]+=(S.ecm0[k]-S.ecm[k])*0.0016*(0.3+P.caf);
+    S.ecm0[k]+=(S.ecmBase[k]-S.ecm0[k])*0.0004;
+  }
+  diffuse(S.chemo,0.95,0.996);
+  diffuse(S.cxcl12,0.90,0.992);
+  diffuse(S.tgf,0.80,0.972);
+  diffuse(S.ifng,0.90,0.955);
+  diffuse(S.supp,0.70,0.90);
+}
+/**
+ * Mecánica celular por pares, al modo de PhysiCell: repulsión al solaparse y adhesión de
+ * corto alcance, integradas con dinámica sobreamortiguada. La presión por célula es la suma
+ * de las repulsiones, y es la que inhibe la división por contacto. Sustituye al conteo de
+ * vecinos que usaba antes, que no era mecánica sino un recuento arbitrario.
+ */
+function stepMechanics(dt){
+  const KR=0.55,KA=0.12;
+  for(const c of S.cells){if(c.alive){c.fx=0;c.fy=0;c.press=0}}
+  for(const c of S.cells){
+    if(!c.alive)continue;
+    const ri=c.r*(1+0.30*(c.glyco||0));          // el glicocálix agranda el radio efectivo
+    forNear(c.x,c.y,18,o=>{
+      if(o===c||!o.alive)return;
+      const dx=o.x-c.x,dy=o.y-c.y,d2=dx*dx+dy*dy;
+      if(d2<1e-6||d2>324)return;
+      const d=Math.sqrt(d2),rj=o.r*(1+0.30*(o.glyco||0)),Req=ri+rj,Rmax=1.6*Req;
+      if(d>Rmax)return;
+      const ux=dx/d,uy=dy/d;
+      let f=0;
+      if(d<Req){                                  // repulsión: las blandas resisten menos
+        const soft=0.5*((c.soft||0)+(o.soft||0));
+        const q=1-d/Req;
+        f-=KR*(1-0.55*soft)*q*q;
+        c.press+=KR*q*q;
+      }
+      const qa=1-d/Rmax;
+      f+=KA*qa*qa;                                // adhesión
+      c.fx+=f*ux;c.fy+=f*uy;
+    });
+  }
+  for(const c of S.cells){
+    if(!c.alive||c.dy)continue;
+    // La matriz resiste el desplazamiento. Sin este término las células se separaban libremente,
+    // la presión se relajaba sola y el estrés sólido nunca llegaba a comprimir nada.
+    const k=gi(c.x,c.y);
+    const mov=1/(1+6*S.ecm[k]*(0.5+0.5*S.xl[k]));
+    c.x=clamp(c.x+c.fx*dt*mov,4,W-4);c.y=clamp(c.y+c.fy*dt*mov,4,H-4);
+  }
+}
+/** Estrés sólido: ahora sale de la presión mecánica real, no de un conteo de celularidad. */
+/* Cierre continuo para el estrés sólido. El solapamiento por pares no lo produce: a esta
+ * densidad las células nunca se atascan, así que la presión de contacto se queda en ~0.09 y
+ * nada se comprime. El estrés de una masa en crecimiento confinada depende de cuánto tejido
+ * hay por unidad de área y de cuánto resiste la matriz, que es lo que se calcula aquí.
+ * 1 corresponde a empaquetamiento denso bajo confinamiento pleno. */
+function computeStress(){
+  const t=S.tmp;t.fill(0);
+  const area=G*G;
+  for(const c of S.cells)if(c.alive&&!c.dy){
+    const r=c.r*(1+0.30*(c.glyco||0));
+    t[gi(c.x,c.y)]+=Math.PI*r*r/area;           // fracción de área ocupada
+  }
+  // Una celda de rejilla (81 µm²) es más chica que una célula (~109 µm²), así que el valor
+  // crudo pasa de 1 y satura. Cuatro pasos de difusión conservativa lo reparten sobre un
+  // vecindario de ~9 celdas, que sí es la escala de un empaquetamiento local.
+  for(let i=0;i<4;i++)diffuse(t,0.85,1.0);
+  for(let k=0;k<NG;k++){
+    // Normalizado: 1 corresponde a una región empaquetada y plenamente confinada, de modo
+    // que `confine` barre de "sin confinamiento" a "confinamiento total". La ganancia sale
+    // de la presión medida en un núcleo empaquetado, no de ajustar un resultado.
+    const conf=0.25+0.75*S.ecm[k]*(0.5+0.5*S.xl[k]);
+    const pack=clamp((t[k]-0.25)/0.55,0,1);      // por encima de 0.25 empieza a apretar
+    S.stress[k]=S.stress[k]*0.9+0.1*P.confine*pack*conf;
+  }
+  diffuse(S.stress,0.5,0.995);
+}
+/** Mecanotransducción del CAF: rigidez y TGF-β empujan a myCAF; la cercanía al tumor, a iCAF. */
+function stepCAFs(){
+  for(const f of S.cafs){
+    let nd=1e9,nx=0,ny=0;
+    forNear(f.x,f.y,110,c=>{
+      if(!c.alive||c.k!==1)return;
+      const d=(c.x-f.x)**2+(c.y-f.y)**2;
+      if(d<nd){nd=d;nx=c.x;ny=c.y}
+    });
+    let vx=0,vy=0,dist=1e9;
+    if(nd<1e9){
+      dist=Math.sqrt(nd);const ux=(nx-f.x)/(dist||1),uy=(ny-f.y)/(dist||1);
+      const pull=dist<22?-1:(dist<85?1:0.3);
+      vx=ux*pull;vy=uy*pull;
+    }else{vx=gauss()*0.3;vy=gauss()*0.3}
+    f.x=clamp(f.x+vx*0.06,4,W-4);f.y=clamp(f.y+vy*0.06,4,H-4);
+    const k=gi(f.x,f.y);
+    // rigidez (YAP) y TGF-β → myCAF; proximidad al tumor (IL-1) → iCAF
+    const toMy=0.004*(clamp(stiffness(k)/8,0,1)+tgfAt(f.x,f.y));
+    const toI =0.004*(P.icaf*1.6)*(dist<45?1:0.25);
+    f.my=clamp(f.my+toMy-toI,0,1);
+    if(f.my>0.5)S.ecm0[k]=Math.min(1,S.ecm0[k]+0.0016*P.caf*f.my);
+  }
+}
+/* ===================== Reconocimiento y paso del linfocito ===================== */
+function recog(a,c){
+  // El TCR solo ve péptido sobre MHC-I; el NKR solo ve su ausencia. PD-1 bajo no da licencia
+  // para matar sin antígeno: baja el umbral de activación del TCR y abre cross-reactividad
+  // de baja avidez contra péptidos propios, que también requiere MHC-I.
+  let r=a.auto*a.g.tcr*c.mhc;
+  if(c.k===1){
+    r+=a.g.tcr*c.mhc*(c.ag?1:0.10);                 // TCR: péptido sobre MHC-I
+    r+=(1-a.g.tcr)*(Math.max(0,0.95-c.mhc)          // NKR: falta de lo propio
+                   +0.14);                          // ligandos de estrés tipo NKG2D
+  }
+  return r>1?1:r;
+}
+const inp=new Float32Array(NIN),hid=new Float32Array(NH);
+function think(a){
+  const w=a.g.w;let k=0;
+  for(let i=0;i<NREC;i++)inp[NSENS+i]=P.recur?a.ctx[i]:0;   // sin recurrencia: no recuerda nada
+  for(let h=0;h<NH;h++){let s=0;for(let i=0;i<NIN;i++)s+=w[k++]*inp[i];hid[h]=Math.tanh(s);}
+  for(let o=0;o<NOUT;o++){let s=w[k++];for(let h=0;h<NH;h++)s+=w[k++]*hid[h];a.out[o]=Math.tanh(s);}
+  for(let i=0;i<NREC;i++)a.ctx[i]=hid[i];                 // y lo que recordará en el siguiente
+}
+function stepAgent(a){
+  if(a.dead)return;
+  a.aliveTicks++;
+  const ch=Math.cos(a.h),sh=Math.sin(a.h),L=14,kH=gi(a.x,a.y);
+  const cF=chemoAt(a.x+ch*L,a.y+sh*L),cB=chemoAt(a.x-ch*L,a.y-sh*L);
+  const cL=chemoAt(a.x+sh*L,a.y-ch*L),cR=chemoAt(a.x-sh*L,a.y+ch*L);
+  const xF=cxclAt(a.x+ch*L,a.y+sh*L),xB=cxclAt(a.x-ch*L,a.y-sh*L);
+  const ecmH=S.ecm[kH],tgH=tgfAt(a.x,a.y),oxH=S.oxy[kH],spH=Math.tanh(S.supp[kH]*0.4);
+  // física local: ¿cabe por aquí?
+  const A=poreArea(ecmH,S.xl[kH],a.g.mmp), gate=poreGate(A,a.g.squeeze);
+  // guía por contacto: alineación entre el rumbo y la fibra local
+  const fA=S.fibA[kH],fS=S.fibS[kH];
+  const align=Math.cos(2*(a.h-fA));          // +1 paralelo a la fibra, −1 perpendicular
+  inp[0]=Math.tanh(4*(Math.log1p(cF)-Math.log1p(cB)));
+  inp[1]=Math.tanh(4*(Math.log1p(cL)-Math.log1p(cR)));
+  inp[2]=Math.tanh(chemoAt(a.x,a.y)*0.02);
+  inp[3]=ecmH;inp[4]=S.ecm[gi(a.x+ch*18,a.y+sh*18)];
+  inp[5]=tgH;inp[6]=oxH;inp[7]=spH;
+  let best=null,bs=0,bd=0,br=0;
+  forNear(a.x,a.y,RSCAN,c=>{
+    if(!c.alive||c.dy)return;
+    const dx=c.x-a.x,dy=c.y-a.y,d=Math.sqrt(dx*dx+dy*dy);if(d>RSCAN)return;
+    const r=recog(a,c);if(r<0.05)return;
+    const sc=r/(1+d/10);if(sc>bs){bs=sc;best=c;bd=d;br=r;}
+  });
+  if(best){const g=Math.atan2(best.y-a.y,best.x-a.x)-a.h;inp[8]=Math.sin(g);inp[9]=Math.cos(g);inp[10]=bd/RSCAN;inp[11]=br;}
+  else{inp[8]=0;inp[9]=0;inp[10]=1;inp[11]=0;}
+  inp[12]=a.e;inp[13]=a.ex;inp[14]=a.eng>0?1:0;inp[15]=a.g.tcr;inp[16]=1;
+  inp[17]=Math.tanh(4*(Math.log1p(xF)-Math.log1p(xB)));   // gradiente de CXCL12
+  inp[18]=Math.tanh(cxclAt(a.x,a.y)*0.05);                // nivel de CXCL12
+  inp[19]=gate;                                           // ¿pasa el poro?
+  inp[20]=align*fS;                                       // fibra local
+  let turn,thr,syn,deg,push;
+  if(P.policy){
+    think(a);
+    turn=a.out[0];thr=(a.out[1]+1)/2;syn=a.out[2]>0;deg=a.out[3]>0;push=(a.out[4]+1)/2;
+  }else{
+    // Control nulo: caminata persistente con sesgo quimiotáctico (Sadjadi 2020), sin red.
+    // Su ganancia y su persistencia evolucionan igual que los demás genes, de modo que
+    // la comparación es entre dos políticas optimizadas, no contra una mal parametrizada.
+    const touching=!!best&&bd<11+4*(best.glyco||0);
+    // El giro lo dirige el gradiente LATERAL (inp[1]); el frente-atrás (inp[0]) modula la
+    // persistencia, como en una caminata sesgada clásica.
+    turn=clamp(-inp[1]*(0.5+4.0*a.g.kchemo),-1,1)
+        +gauss()*(0.9-0.8*a.g.persist)*(1-0.5*Math.max(0,inp[0]));
+    // Arresto al contacto: el linfocito real se detiene al reconocer antígeno. Sin esto el
+    // control nulo no puede sostener la sinapsis y la comparación quedaría amañada.
+    thr=touching?0.05:0.9;syn=touching;deg=ecmH>0.45;push=ecmH>0.45?1:0;
+  }
+  const supp=clamp(0.55*spH+0.45*tgH,0,1);
+  // retención por CXCL12: el linfocito se queda pegado al estroma (Feig 2013)
+  const retain=P.cxcr4block?0:clamp(Math.tanh(cxclAt(a.x,a.y)*0.05)*a.g.cxcr4,0,0.9);
+  a.h+=turn*0.33;
+  // guía por contacto: la fibra tuerce el rumbo hacia su eje
+  if(fS>0.05){
+    let d1=((fA-a.h+Math.PI*2.5)%Math.PI)-Math.PI/2;
+    a.h+=d1*0.25*fS;
+  }
+  // velocidad: curva medida v(ρ) × puerta estérica × alineación × agotamiento × retención
+  const sp=vFree(ecmH)*thr*gate*(1-0.55*a.ex)*(1-0.25*supp)*(1-retain);
+  // Movilidad anisotrópica. En matriz alineada el desplazamiento a lo largo de la fibra es
+  // libre y el transversal queda casi bloqueado: ésa es la exclusión que describe Salmon 2012,
+  // trayectorias que siguen la cápsula sin poder entrar al nido. Antes la guía era un
+  // multiplicador débil de la rapidez y la quimiotaxis la dominaba sin dificultad.
+  let dx=Math.cos(a.h)*sp,dy=Math.sin(a.h)*sp;
+  if(fS>0.02){
+    const cf=Math.cos(fA),sf=Math.sin(fA);
+    const along=dx*cf+dy*sf, across=(-dx*sf+dy*cf)*(1-0.92*fS);
+    dx=along*cf-across*sf;dy=along*sf+across*cf;
+  }
+  a.x+=dx;a.y+=dy;
+  if(a.x<4||a.x>W-4){a.x=clamp(a.x,4,W-4);a.h=Math.PI-a.h}
+  if(a.y<4||a.y>H-4){a.y=clamp(a.y,4,H-4);a.h=-a.h}
+  // costos: moverse, proteólisis, IFN-γ, y deformar el núcleo para cruzar poros estrechos
+  // Vida media del efector del orden de un par de días, no de una ronda: antes el gasto
+  // mataba a toda la población en cada ronda y volvía inmedible el observable espacial.
+  a.e-=(0.00009+0.00022*thr+0.00014*a.g.mmp+0.00012*a.g.ifng
+     +0.00060*a.g.squeeze*(1-gate)*thr)*P.burn;
+  if(deg&&push>0.3){
+    const k2=gi(a.x+ch*G,a.y+sh*G);
+    S.ecm[kH]=Math.max(0,S.ecm[kH]-0.030*a.g.mmp*push);
+    S.ecm[k2]=Math.max(0,S.ecm[k2]-0.030*a.g.mmp*push);
+    S.xl[kH]=Math.max(0,S.xl[kH]-0.004*a.g.mmp*push);
+    a.e-=0.0011*a.g.mmp*push*P.burn;
+  }
+  const reach=11+4*(best?(best.glyco||0):0);   // el glicocálix aleja el punto de contacto
+  if(syn&&best&&bd<reach){
+    a.eng++;a.tgt=best;a.e-=0.0013*P.burn;
+    S.ifng[kH]+=0.30*a.g.ifng*(best.k===1?1:0.3);
+    if(best.k===1)a.ex=Math.min(1,a.ex+0.018*best.pdl1*a.g.pd1*(1+tgH)*(1-0.6*a.mem));
+    // Citotoxicidad aditiva (Weigelin 2021): golpes subletales que se acumulan y se reparan.
+    // La rigidez del sustrato favorece la mecanotransducción del TCR en la sinapsis.
+    const mech=0.85+0.3*clamp(stiffness(kH)/10,0,1);
+    // Mecánica del blanco: las células con menos actomiosina cortical resisten la lisis
+    // (Tello-Lafoz 2021) y un glicocálix grueso estorba la sinapsis (mecánica del glicocálix).
+    const soft=best.soft||0, glyco=best.glyco||0;
+    const target=(1-0.55*soft)/(1+2.2*glyco);
+    const pHit=P.immunity*0.10*br*(1-0.70*supp)*(1-0.85*a.ex)*(0.45+0.55*S.oxy[kH])*mech*target
+             *Math.min(1,a.eng/(4-2.5*a.mem));
+    if(Math.random()<pHit){
+      best.dmg+=1;a.hits++;
+      if(best.dmg>=DMG_HITS){
+        best.dy=1;
+        if(best.k===1){a.kills++;a.e=Math.min(1,a.e+0.10);
+          a.ks_n++;a.ks_ag+=best.ag?1:0;a.ks_mhc+=best.mhc;}
+        else a.hk++;
+        a.eng=0;
+      }
+    }
+  }else{a.eng=Math.max(0,a.eng-1);a.tgt=null}
+  a.ex=Math.max(0,a.ex-0.00035);
+  if(a.e<=0){a.e=0;a.dead=true}
+}
+function stepTregs(){
+  for(const t of S.tregs){
+    const ch=Math.cos(t.h),sh=Math.sin(t.h),L=14;
+    const d=Math.log1p(chemoAt(t.x+ch*L,t.y+sh*L))-Math.log1p(chemoAt(t.x-ch*L,t.y-sh*L));
+    t.h+=clamp(d*2.5,-0.3,0.3)+gauss()*0.12;
+    const sp=0.9*(1-0.8*S.ecm[gi(t.x,t.y)]);
+    t.x=clamp(t.x+Math.cos(t.h)*sp,5,W-5);t.y=clamp(t.y+Math.sin(t.h)*sp,5,H-5);
+  }
+}
+function stepTumor(){
+  let n=0;for(const c of S.cells)if(c.alive&&c.k===1&&!c.dy)n++;
+  const born=[];
+  // tasa de división a partir del tiempo de duplicación declarado, con aceleración explícita
+  const pDiv=Math.log(2)/(Math.max(1,P.doublingH)*3600/TICK_S)*P.accel;
+  const dmgDecay=Math.pow(0.5,TICK_S/60/DMG_HALF);     // reparación del daño subletal
+  const cx=W/2,cy=H/2;
+  for(const c of S.cells){
+    if(!c.alive)continue;
+    if(c.dy){if(++c.dy>60){c.alive=false;S.fade.push({x:c.x,y:c.y,t:18})}continue}
+    c.dmg*=dmgDecay;
+    if(c.k!==1)continue;
+    // Crece hasta el tamaño de división. Sin este crecimiento las hijas nacían ya en su
+    // distancia de equilibrio, no había solapamiento y la presión de crecimiento era nula.
+    if(c.r<R_DIV)c.r=Math.min(R_DIV,c.r+R_GROW);
+    const k=gi(c.x,c.y),ifn=Math.tanh(S.ifng[k]*0.6);
+    if(c.mhcGene)c.mhc=clamp(c.mhc+((MHC0+(1-MHC0)*ifn)-c.mhc)*0.012,0,1);
+    c.pdl1=clamp(c.pdl1+((c.pdl1g+(1-c.pdl1g)*ifn)-c.pdl1)*0.012,0,1);
+    // El estroma restringe: el estrés sólido frena la división (Rhim y Özdemir 2014).
+    const restrain=1/(1+2.5*S.stress[k]);
+    const agGain=0.0015+0.0055*P.antigen;
+    // Inhibición por contacto mecánica: la célula deja de dividirse por encima de una presión
+    // umbral. Las blandas se comprimen más, así que alcanzan ese umbral antes.
+    const pCrit=P.pressCrit*(1-0.40*c.soft);
+    if(c.r<R_DIV-1e-9)continue;              // no se divide antes de alcanzar su tamaño
+    if(!(P.goOrGrow&&c.inv)&&c.press<pCrit&&Math.random()<pDiv*(1-n/P.cap)*(0.35+0.65*S.oxy[k])*restrain){
+      const a=Math.random()*6.283;
+      c.r=4.2;                                   // la madre vuelve a tamaño post-mitótico
+      born.push(newCancer(clamp(c.x+6*Math.cos(a),5,W-5),clamp(c.y+6*Math.sin(a),5,H-5),
+        c.mhcGene&&Math.random()>0.0045,
+        c.ag?Math.random()>P.agLoss:Math.random()<agGain,
+        clamp(c.pdl1g+gauss()*0.03,0,1),
+        clamp(c.soft+gauss()*0.035,0,1),            // los rasgos mecánicos también mutan
+        clamp(c.glyco+gauss()*0.035,0,1)));
+      n++;
+    }
+    // Invasión y diseminación. El confinamiento mecánico la reprime: al perder estrés sólido
+    // la célula se suelta y migra guiada por las fibras. Por eso degradar el estroma mejora el
+    // acceso del linfocito y a la vez abre la vía de escape, que es la lección de Rhim y
+    // Özdemir 2014 y del fracaso de HALO-301.
+    // La propensión invasiva crece al soltarse el confinamiento por colágeno
+    // (Chen y Kalluri 2021: deletar colágeno I en myCAF acelera el PDAC) y con la hipoxia.
+    if(!c.inv&&Math.random()<P.invRate*(1-S.ecm[k])*(1+1.5*(1-S.oxy[k]))*(0.4+1.6*c.soft))c.inv=1;
+    if(c.inv&&P.goOrGrow&&Math.random()<P.metRate){c.inv=0;c.ih=undefined;}   // reversión epitelial
+    if(c.inv){
+      if(c.ih===undefined)c.ih=S.fibA[k]+(Math.random()<0.5?0:Math.PI);
+      c.ih+=0.12*S.fibS[k]*Math.sin(S.fibA[k]-c.ih)+gauss()*0.09;  // guía por fibra, pesada por anisotropía
+      c.x=clamp(c.x+Math.cos(c.ih)*0.35,5,W-5);c.y=clamp(c.y+Math.sin(c.ih)*0.35,5,H-5);
+      if(Math.hypot(c.x-cx,c.y-cy)>280){c.alive=false;S.disseminated++;}
+    }
+  }
+  for(const b of born)S.cells.push(b);
+}
+function step(){
+  for(const b of S.bk)b.length=0;
+  for(const c of S.cells)if(c.alive)S.bk[bidx(c.x,c.y)].push(c);
+  updateFields();
+  for(const a of S.agents)stepAgent(a);
+  recruitAgents();
+  stepMechanics(2.0);
+  if(S.tick%4===0)stepCAFs();
+  if(S.tick%10===0){computeStress();computePerfusion();}
+  stepTregs();stepTumor();
+  for(let i=S.fade.length-1;i>=0;i--)if(--S.fade[i].t<=0)S.fade.splice(i,1);
+  S.tick++;
+  // Instantánea espacial a media ronda: es lo que se compara con imagen multiplex, y al
+  // cierre de la ronda ya no hay con qué medirla.
+  if(S.tick===Math.floor(P.genTicks*0.5))S.snapshot=spatialSnapshot();
+  if(S.tick%60===0)S.cells=S.cells.filter(c=>c.alive);
+  let can=0;for(const c of S.cells)if(c.alive&&c.k===1)can++;
+  const alive=S.agents.some(a=>!a.dead);
+  if(S.tick>=P.genTicks||can===0||!alive){endGeneration(can===0);return true}
+  return false;
+}
+
+/**
+ * Extravasación de nuevos efectores desde los vasos. El repertorio circulante es S.genomes;
+ * de ahí se toma el clon que llega. Los vasos comprimidos reclutan menos, que es la vía por
+ * la que el estrés sólido del estroma excluye inmunidad sin tocar la migración.
+ */
+function recruitAgents(){
+  let vivos=0;for(const a of S.agents)if(!a.dead)vivos++;
+  if(vivos>=P.maxAgents||!S.genomes)return;
+  for(const v of S.vessels){
+    const k=gi(v.x,v.y);
+    const quim=Math.tanh(S.chemo[k]*0.02);
+    const ifn=Math.tanh(S.ifng[k]*0.5);
+    const adh=(1+1.2*ifn)*(v.intra?1-P.anergy*(1-ifn):1);   // IFN-γ activa el endotelio
+    if(Math.random()<P.recruit*S.perf[k]*quim*adh){
+      S.agents.push(makeAgent(pickClone(),v));
+      if(++vivos>=P.maxAgents)return;
+    }
+  }
+}
+
+/**
+ * Distancia con signo de cada celda de rejilla al borde del tumor, en µm (negativa dentro).
+ * La máscara es el tumor vivo tras un cierre morfológico de una celda, para que los huecos
+ * entre células no cuenten como estroma. Chamfer 3-4 en dos pasadas.
+ */
+function tumorDistanceField(){
+  // Ocupación: fracción de área cubierta por células tumorales, suavizada en 3×3 celdas
+  // (27 µm). El compartimento tumoral es donde esa fracción pasa de 0.25: una célula
+  // invasiva aislada en el estroma no lo convierte en tumor, igual que en la patología.
+  const occ=new Float32Array(NG),m=new Uint8Array(NG),t=new Uint8Array(NG);
+  for(const c of S.cells)if(c.alive&&c.k===1&&!c.dy)occ[gi(c.x,c.y)]+=Math.PI*c.r*c.r/(G*G);
+  for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){
+    let s=0,n=0;
+    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+      const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=GX||jj>=GY)continue;s+=occ[jj*GX+ii];n++;}
+    m[j*GX+i]=s/n>=0.25?1:0;
+  }
+  const morph=(src,dst,val)=>{          // val=1 dilata, val=0 erosiona
+    for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){
+      let r=src[j*GX+i];
+      for(let dj=-1;dj<=1&&r!==val;dj++)for(let di=-1;di<=1;di++){
+        const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=GX||jj>=GY)continue;
+        if(src[jj*GX+ii]===val){r=val;break}
+      }
+      dst[j*GX+i]=r;
+    }
+  };
+  morph(m,t,1);morph(t,m,0);
+  const chamfer=inside=>{                 // distancia a la celda más cercana del otro lado
+    const d=new Float32Array(NG);
+    for(let k=0;k<NG;k++)d[k]=(m[k]===1)===inside?1e9:0;
+    const pass=(j0,j1,dj,i0,i1,di)=>{
+      for(let j=j0;j!==j1;j+=dj)for(let i=i0;i!==i1;i+=di){
+        const k=j*GX+i;if(d[k]===0)continue;
+        const nb=[[-di,0,3],[0,-dj,3],[-di,-dj,4],[di,-dj,4]];
+        for(const [a,b,w] of nb){const ii=i+a,jj=j+b;
+          if(ii<0||jj<0||ii>=GX||jj>=GY)continue;
+          const v=d[jj*GX+ii]+w;if(v<d[k])d[k]=v;}
+      }
+    };
+    pass(0,GY,1,0,GX,1);pass(GY-1,-1,-1,GX-1,-1,-1);
+    for(let k=0;k<NG;k++)d[k]*=G/3;
+    return d;
+  };
+  const out=chamfer(false),inn=chamfer(true),sd=new Float32Array(NG);
+  let any=false;for(let k=0;k<NG;k++)if(m[k]){any=true;break}
+  for(let k=0;k<NG;k++)sd[k]=!any?1e9:(m[k]?-inn[k]:out[k]);
+  return sd;
+}
+/* Compartimentos de la imagen multiplex: tumor, margen invasor (0–50 µm fuera del borde) y
+ * estroma (50–150 µm). La densidad por compartimento y su cociente distinguen el fenotipo
+ * inflamado (tumor ≳ margen), excluido (margen ≫ tumor) y desierto (ambos bajos). */
+const MARGIN_UM=50,STROMA_UM=150;
+/** Distancias de cada linfocito vivo al tumor más cercano, fracción en el nido y densidad por compartimento. */
+function spatialSnapshot(){
+  const dists=[];let inNest=0,liveA=0;
+  const porOrigen={periferico:[0,0],intratumoral:[0,0],residente:[0,0]};  // [vivos, en nido]
+  const sd=tumorDistanceField();
+  const area=[0,0,0],cnt=[0,0,0];
+  const region=d=>d<=0?0:d<=MARGIN_UM?1:d<=STROMA_UM?2:-1;
+  for(let k=0;k<NG;k++){const r=region(sd[k]);if(r>=0)area[r]+=G*G/1e6;}
+  for(const a of S.agents){
+    if(a.dead)continue;liveA++;
+    const o=porOrigen[a.origen||"periferico"];o[0]++;
+    if(Math.hypot(a.x-W/2,a.y-H/2)<90)o[1]++;
+    let nd=1e9;
+    for(const c of S.cells)if(c.alive&&c.k===1&&!c.dy){
+      const d=(c.x-a.x)**2+(c.y-a.y)**2;if(d<nd)nd=d;
+    }
+    if(nd<1e9)dists.push(Math.sqrt(nd));
+    if(Math.hypot(a.x-W/2,a.y-H/2)<90)inNest++;
+    const r=region(sd[gi(a.x,a.y)]);if(r>=0)cnt[r]++;
+  }
+  const dens=area.map((A,r)=>A>0?cnt[r]/A:null);
+  return {dists,inNest,liveA,porOrigen,dens,area,cnt};
+}
+
+/* ===================== Selección ===================== */
+/* La aptitud premia lisis y castiga daño al epitelio sano. El término de cercanía que
+ * tenía antes premiaba acercarse en vez de matar, y la política lo explotaba. */
+/* Por tasa, no por total: con reclutamiento continuo los clones que llegan tarde tienen
+ * menos tiempo, y compararlos por total los castigaría por el momento de su llegada.
+ * El denominador se acota para que un recluta de vida muy corta no amplifique el ruido. */
+const fitness=a=>(a.kills-P.wHealthy*a.hk)
+  *P.genTicks/Math.max(a.aliveTicks,0.25*P.genTicks);
+/**
+ * Lo que se hereda es el clon, no la célula: un clon puede tener muchas células en el tejido.
+ * Se suman lisis, daño al sano y tiempo vivido de todas sus células en la ronda. La aptitud
+ * es la tasa de lisis neta del clon por célula-ronda vivida, con el mismo piso que la de agente.
+ */
+function cloneStats(){
+  const st=new Map();
+  for(const a of S.agents){
+    let r=st.get(a.g);
+    if(!r){r={g:a.g,K:0,hk:0,ticks:0,cells:0,ks_n:0,ks_ag:0,ks_mhc:0};st.set(a.g,r)}
+    r.K+=a.kills;r.hk+=a.hk;r.ticks+=a.aliveTicks;r.cells++;
+    r.ks_n+=a.ks_n;r.ks_ag+=a.ks_ag;r.ks_mhc+=a.ks_mhc;
+  }
+  for(const r of st.values())
+    r.f=(r.K-P.wHealthy*r.hk)*P.genTicks/Math.max(r.ticks,0.25*P.genTicks);
+  return st;
+}
+function tour(r){let b=null;for(let i=0;i<3;i++){const c=r[Math.random()*r.length|0];if(!b||c.f>b.f)b=c}return b.g}
+function breed(p1,p2){
+  const c=cloneG(p1);
+  for(let i=0;i<NW;i++){if(Math.random()<0.5)c.w[i]=p2.w[i];if(Math.random()<0.08)c.w[i]+=gauss()*0.35}
+  for(const t of GENES){if(Math.random()<0.5)c[t]=p2[t];c[t]=clamp(c[t]+gauss()*0.04,0,1)}
+  c.n=1/POP;
+  return c;
+}
+/** Algoritmo genético con élite y torneo sobre clones evaluados (modo clonal=0). */
+function nextGenerationGA(ranked){
+  const evald=ranked.filter(r=>r.cells>0);
+  const next=[];
+  // élite sin repetidos: ranked ya es por clon, así que cada entrada es un genoma distinto
+  for(let i=0;i<Math.min(ELITE,evald.length);i++)next.push(cloneG(evald[i].g));
+  if(P.memory){
+    for(const m of S.memory.slice(0,NMEM)){
+      const g=cloneG(m.g);g.mem=m;next.push(g);
+    }
+  }
+  while(next.length<POP)next.push(breed(tour(evald),tour(evald)));
+  for(const g of next)g.n=1/POP;
+  return next;
+}
+/**
+ * Expansión y contracción clonal (modo clonal=1). Cada lisis de las células de un clon le
+ * añade frecuencia; sin estímulo el clon efector se contrae y el de memoria apenas; la
+ * tolerancia periférica elimina en proporción al daño al epitelio sano. El repertorio total
+ * se renormaliza (nicho homeostático). Los clones más pequeños sin memoria ceden su lugar a
+ * subclones de los que se expandieron y a clones naíf nuevos.
+ */
+function nextGenerationClonal(st){
+  const gs=S.genomes;
+  for(const g of gs){
+    const r=st.get(g)||{K:0,hk:0};
+    g.n*=1-(g.mem?P.memContract:P.contract);
+    g.n+=P.expand*r.K;
+    g.n*=Math.exp(-0.1*P.wHealthy*r.hk);
+    g.lastK=r.K;
+  }
+  // memoria: los clones que de verdad lisaron adquieren (o refrescan) memoria con la
+  // especificidad de lo que encontraron; se desgasta un 7% por ronda
+  for(const g of gs)if(g.mem){g.mem.strength*=0.93;if(g.mem.strength<=0.25)g.mem=null;}
+  if(P.memory)for(const g of gs){
+    const r=st.get(g);
+    if(r&&r.K>=3&&r.ks_n>0)g.mem={g,strength:1,born:S.gen,spec:{ag:r.ks_ag/r.ks_n,mhc:r.ks_mhc/r.ks_n}};
+  }
+  // recambio: los clones más pequeños sin memoria se reemplazan
+  const parents=gs.filter(g=>g.lastK>0);
+  const totK=parents.reduce((s,g)=>s+g.lastK,0);
+  const free=gs.map((g,i)=>({g,i})).filter(o=>!o.g.mem).sort((a,b)=>a.g.n-b.g.n);
+  let slot=0;
+  for(let v=0;v<P.nVariant&&totK>0&&slot<free.length;v++){
+    let u=Math.random()*totK,p=parents[0];
+    for(const g of parents){u-=g.lastK;if(u<=0){p=g;break}}
+    const c=variantOf(p);c.n=0.2*p.n;p.n*=0.8;c.mem=null;
+    gs[free[slot++].i]=c;
+  }
+  for(let v=0;v<P.nNaive&&slot<free.length;v++){
+    const c=newGenome();c.n=0.5/POP;gs[free[slot++].i]=c;
+  }
+  let tot=0;for(const g of gs)tot+=g.n;
+  for(const g of gs)g.n=tot>0?g.n/tot:1/POP;
+  S.memory=gs.filter(g=>g.mem).map(g=>g.mem);
+}
+/** Tejido continuo: cierra la contabilidad de la ronda sin reiniciar tumor, estroma ni efectores. */
+function continueWorld(){
+  P=Object.assign({},Pnext);
+  S.agents=S.agents.filter(a=>!a.dead);
+  for(const a of S.agents){a.kills=0;a.hits=0;a.hk=0;a.aliveTicks=0;a.ks_n=0;a.ks_ag=0;a.ks_mhc=0;}
+  S.tick=0;S.snapshot=null;S.disseminated=0;S.relapse=false;S.deck=null;
+  S.cells=S.cells.filter(c=>c.alive);
+  S.comp0=composition();
+  if(!S.agents.length)S.agents=Array.from({length:Math.max(1,P.nSeed)},()=>makeAgent(pickClone()));
+}
+function endGeneration(cleared){
+  const st=cloneStats();
+  const ranked=[...st.values()].sort((x,y)=>y.f-x.f);
+  const fits=ranked.map(r=>r.f),comp=composition();
+  // Observable espacial comparable con imagen multiplex: distancia de cada linfocito vivo
+  // a la célula tumoral más cercana, fracción que logró entrar al nido y densidad por
+  // compartimento.
+  const snap=S.snapshot||spatialSnapshot();
+  const dists=snap.dists.slice(),inNest=snap.inNest,liveA=snap.liveA;
+  dists.sort((x,y)=>x-y);
+  const q=f=>dists.length?dists[Math.min(dists.length-1,Math.floor(f*dists.length))]:null;
+  const medDist=q(0.5);
+  const [dT,dM,dS]=snap.dens||[null,null,null];
+  const surv=S.cells.filter(c=>c.alive&&c.k===1&&!c.dy)
+    .map(c=>({mhcGene:c.mhcGene,ag:c.ag,pdl1g:c.pdl1g,soft:c.soft,glyco:c.glyco}));
+  S.seed=surv.length>=5?(surv.length>160?surv.sort(()=>Math.random()-.5).slice(0,160):surv):null;
+  // promedio del repertorio: ponderado por frecuencia clonal en modo clonal
+  const wsum=P.clonal?S.genomes.reduce((s,g)=>s+g.n,0):POP;
+  const mean=k=>S.genomes.reduce((s,g)=>s+g[k]*(P.clonal?g.n:1),0)/wsum;
+  // diversidad del repertorio: clonalidad = 1 − entropía de Shannon normalizada
+  const fr=S.genomes.map(g=>P.clonal?g.n/wsum:1/POP);
+  const Hsh=-fr.reduce((s,p)=>s+(p>0?p*Math.log(p):0),0);
+  let memKills=0,naiveKills=0;
+  for(const a of S.agents){(a.mem>0?(memKills+=a.kills):(naiveKills+=a.kills));}
+  // Memoria en modo GA: los clones que de verdad lisaron dejan descendencia de memoria,
+  // con la especificidad del fenotipo que encontraron. En modo clonal la memoria es un estado
+  // del propio clon y se actualiza en nextGenerationClonal.
+  if(P.memory&&!P.clonal&&P.evolve){
+    for(const m of S.memory)m.strength*=0.93;
+    S.memory=S.memory.filter(m=>m.strength>0.25);
+    for(const r of ranked.filter(r=>r.K>=3&&r.ks_n>0).slice(0,6)){
+      S.memory.push({g:cloneG(r.g),strength:1,born:S.gen,
+        spec:{ag:r.ks_ag/r.ks_n,mhc:r.ks_mhc/r.ks_n}});
+    }
+    S.memory.sort((x,y)=>y.strength-x.strength);
+    if(S.memory.length>20)S.memory.length=20;
+  }
+  const nA=S.agents.length;
+  S.hist.push({gen:S.gen,best:fits.length?fits[0]:0,
+    mean:fits.length?fits.reduce((s,x)=>s+x,0)/fits.length:0,   // media sobre clones evaluados
+    tumor:comp.n,cleared,ticks:S.tick,
+    kills:S.agents.reduce((s,a)=>s+a.kills,0),hk:S.agents.reduce((s,a)=>s+a.hk,0),
+    dead:S.agents.filter(a=>a.dead).length,
+    tcr:mean("tcr"),pd1:mean("pd1"),mmp:mean("mmp"),ifng:mean("ifng"),
+    squeeze:mean("squeeze"),cxcr4:mean("cxcr4"),kchemo:mean("kchemo"),persist:mean("persist"),
+    clones_eval:ranked.length,                 // clones con al menos una célula en el tejido
+    clonality:Math.max(0,1-Hsh/Math.log(POP)),
+    top_clone:Math.max(...fr),
+    disseminated:S.disseminated,
+    tumor_soft:comp.soft,tumor_glyco:comp.glyco,tumor_press:comp.press,
+    // la distribución completa es lo que se compara contra imagen multiplex, no la mediana
+    til_mm2:liveA/((W*H)/1e6),     // linfocitos por mm², comparable con imagen
+    til_tumor_mm2:dT,til_margin_mm2:dM,til_stroma_mm2:dS,
+    // cociente tumor/margen: ≳1 inflamado, ≪1 excluido (con margen poblado)
+    infil_ratio:dT!==null&&dM?dT/dM:null,
+    // fracción de los linfocitos de los tres compartimentos que está en el tumor: siempre
+    // definida, a diferencia del cociente cuando el margen queda vacío
+    til_frac_tumor:snap.cnt&&(snap.cnt[0]+snap.cnt[1]+snap.cnt[2])?snap.cnt[0]/(snap.cnt[0]+snap.cnt[1]+snap.cnt[2]):null,
+    area_tumor_mm2:snap.area?snap.area[0]:null,
+    n_agents:nA,
+    dist_p10:q(0.10),dist_p25:q(0.25),dist_median:medDist,dist_p75:q(0.75),dist_p90:q(0.90),
+    dist_n:dists.length,                       // µm al tumor más cercano, mediana
+    frac_in_nest:liveA?inNest/liveA:0,
+    frac_contacted:nA?S.agents.filter(a=>a.hits>0).length/nA:0,
+    // lisis por linfocito por día: comparable con Halle 2016 (2–16, mediana ≈4.5)
+    // por linfocito-hora efectivamente vivido, no por duración nominal de la ronda
+    kills_per_ctl_day:(()=>{
+      const lh=S.agents.reduce((s,a)=>s+a.aliveTicks,0)*TICK_S/3600;
+      return lh>0?S.agents.reduce((s,a)=>s+a.kills,0)/lh*24:0})(),
+    // κ = tasa de lisis per cápita ÷ tasa de división per cápita, el parámetro de control
+    kappa:(()=>{const h=S.tick*TICK_S/3600,K=S.agents.reduce((s,a)=>s+a.kills,0);
+      const g=Math.log(2)/P.doublingH*P.accel;
+      return h>0&&comp.n>0&&g>0?(K/h/Math.max(1,comp.n))/g:0})(),
+    loss:comp.loss,noag:comp.noag,pdl1:comp.pdl1,pdl1g:comp.pdl1g,mhc:comp.mhc,
+    relapse:S.relapse,init:S.comp0,
+    mem_pool:S.memory.length,mem_kills:memKills,naive_kills:naiveKills,
+    mem_agents:S.agents.filter(a=>a.mem>0).length,
+    mem_match:(()=>{const m=S.agents.filter(a=>a.mem>0);
+      return m.length?m.reduce((s,a)=>s+a.mem,0)/m.length:0})()});
+  if(P.evolve){
+    if(P.clonal)nextGenerationClonal(st);
+    else S.genomes=nextGenerationGA(ranked);
+  }
+  // campeón: el clon dominante del repertorio (clonal) o el de mayor aptitud (GA)
+  const champ=P.clonal?S.genomes.reduce((b,g)=>g.n>b.n?g:b,S.genomes[0])
+                      :(ranked.length?ranked[0].g:S.genomes[0]);
+  S.champ=cloneG(champ);S.gen++;
+  if(P.continuo&&!cleared)continueWorld();
+  else initWorld();
+  if(typeof document!=="undefined")onGeneration();
+}
+
+/* ===================== Interfaz ===================== */
+let running=true,speed=1,fieldMode="ecm",showTrails=false;
+let fcv,fctx,fimg;
+const $=id=>document.getElementById(id);
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function buildSliders(){
+  const box=$("sliders");box.innerHTML="";
+  for(const[k,label,mn,mx,st,fmt]of SL){
+    const row=document.createElement("div");row.className="row";
+    row.innerHTML=`<label>${label}</label><input type="range" min="${mn}" max="${mx}" step="${st}" value="${Pnext[k]}"><output></output>`;
+    const el=row.querySelector("input"),out=row.querySelector("output");
+    const upd=()=>out.textContent=fmt(+el.value);upd();
+    el.addEventListener("input",()=>{Pnext[k]=+el.value;upd();$("preset").value="custom";
+      $("presetNote").textContent="Microambiente personalizado.";});
+    box.appendChild(row);
+  }
+}
+function render(){
+  const cv=$("world"),c=cv.getContext("2d");
+  c.fillStyle=css("--canvasbg")||"#05070a";c.fillRect(0,0,W,H);
+  if(fieldMode!=="none"){
+    const d=fimg.data;
+    for(let k=0;k<NG;k++){
+      let v,r,g,b;
+      if(fieldMode==="ecm"){v=S.ecm[k];r=217;g=164;b=65}
+      else if(fieldMode==="chemo"){v=Math.tanh(S.chemo[k]*0.02);r=76;g=201;b=214}
+      else if(fieldMode==="tgf"){v=Math.tanh(S.tgf[k]*0.5);r=116;g=227;b=155}
+      else if(fieldMode==="ifng"){v=Math.tanh(S.ifng[k]*0.6);r=240;g=198;b=97}
+      else if(fieldMode==="oxy"){v=1-S.oxy[k];r=120;g=60;b=150}
+      else if(fieldMode==="cxcl12"){v=Math.tanh(S.cxcl12[k]*0.05);r=192;g=139;b=255}
+      else if(fieldMode==="stiff"){v=clamp(stiffness(k)/11,0,1);r=235;g=235;b=245}
+      else if(fieldMode==="stress"){v=clamp(S.stress[k]*1.6,0,1);r=255;g=110;b=90}
+      else if(fieldMode==="pore"){v=1-poreGate(poreArea(S.ecm[k],S.xl[k],0),0.5);r=90;g=140;b=255}
+      else{v=0;r=0;g=0;b=0}
+      d[k*4]=r;d[k*4+1]=g;d[k*4+2]=b;d[k*4+3]=v*140;
+    }
+    fctx.putImageData(fimg,0,0);c.imageSmoothingEnabled=true;c.drawImage(fcv,0,0,W,H);
+  }
+  for(const v of S.vessels){
+    const gd=c.createRadialGradient(v.x,v.y,1,v.x,v.y,v.r*3.2);
+    gd.addColorStop(0,"rgba(190,70,90,.85)");gd.addColorStop(1,"rgba(150,40,60,0)");
+    c.fillStyle=gd;c.beginPath();c.arc(v.x,v.y,v.r*3.2,0,6.283);c.fill();
+    c.fillStyle="#7b3b48";c.beginPath();c.arc(v.x,v.y,v.r*0.55,0,6.283);c.fill();
+  }
+  if(fieldMode==="fib"){            // trazos cortos con la orientación local de las fibras
+    c.strokeStyle="rgba(200,210,230,.5)";c.lineWidth=1;
+    for(let jj=0;jj<GY;jj+=3)for(let ii=0;ii<GX;ii+=3){
+      const k=jj*GX+ii,sAn=S.fibS[k];if(sAn<0.08)continue;
+      const x=(ii+.5)*G,y=(jj+.5)*G,L=4+5*sAn,a0=S.fibA[k];
+      c.globalAlpha=0.25+0.6*sAn;
+      c.beginPath();c.moveTo(x-Math.cos(a0)*L,y-Math.sin(a0)*L);
+      c.lineTo(x+Math.cos(a0)*L,y+Math.sin(a0)*L);c.stroke();
+    }
+    c.globalAlpha=1;
+  }
+  c.lineWidth=1.6;
+  for(const f of S.cafs){
+    const dx=Math.cos(f.ph)*4.5,dy=Math.sin(f.ph)*4.5;
+    c.strokeStyle=f.my>0.5?`rgba(217,164,65,${.45+.5*f.my})`   // myCAF: colágeno
+                          :`rgba(192,139,255,${.45+.5*(1-f.my)})`; // iCAF: CXCL12
+    c.beginPath();c.moveTo(f.x-dx,f.y-dy);c.lineTo(f.x+dx,f.y+dy);c.stroke();
+  }
+  for(const f of S.fade){c.fillStyle=`rgba(190,200,210,${f.t/40})`;c.beginPath();c.arc(f.x,f.y,5,0,6.283);c.fill()}
+  for(const x of S.cells){
+    if(!x.alive)continue;
+    c.globalAlpha=x.dy?1-x.dy/16:1;
+    c.beginPath();c.arc(x.x,x.y,x.k?4.7:4.1,0,6.283);
+    c.fillStyle=x.k===0?"rgba(95,125,108,.6)":(!x.mhcGene?"#c08bff":x.ag?"#ff6b7a":"#ff9e57");
+    c.fill();
+    if(x.k===1&&x.pdl1>0.15){c.strokeStyle=`rgba(255,255,255,${x.pdl1*0.8})`;c.lineWidth=1.3;c.stroke()}
+    if(x.k===1&&x.mhcGene&&x.mhc>0.7){c.strokeStyle="rgba(140,220,255,.55)";c.lineWidth=.9;
+      c.beginPath();c.arc(x.x,x.y,6.6,0,6.283);c.stroke()}
+    c.globalAlpha=1;
+  }
+  for(const t of S.tregs){
+    c.beginPath();c.arc(t.x,t.y,4.2,0,6.283);c.fillStyle="rgba(154,167,181,.85)";c.fill();
+    c.strokeStyle="rgba(154,167,181,.35)";c.lineWidth=1;c.beginPath();c.arc(t.x,t.y,11,0,6.283);c.stroke();
+  }
+  S.agents.forEach((a,i)=>{
+    if(showTrails&&!a.dead){
+      a.trail.push(a.x,a.y);if(a.trail.length>120)a.trail.splice(0,2);
+      c.strokeStyle="rgba(140,180,200,.22)";c.lineWidth=1;c.beginPath();
+      for(let k=0;k<a.trail.length;k+=2)k?c.lineTo(a.trail[k],a.trail[k+1]):c.moveTo(a.trail[k],a.trail[k+1]);
+      c.stroke();
+    }
+    c.save();c.translate(a.x,a.y);c.rotate(a.h);
+    if(a.dead){c.fillStyle="rgba(130,140,150,.3)";c.fillRect(-2.5,-2.5,5,5);c.restore();return}
+    const t=a.g.tcr,r=Math.round(76*t+240*(1-t)),g=Math.round(201*t+198*(1-t)),b=Math.round(214*t+97*(1-t));
+    c.globalAlpha=1-0.6*a.ex;
+    c.beginPath();c.moveTo(7.5,0);c.lineTo(-5,4.8);c.lineTo(-3,0);c.lineTo(-5,-4.8);c.closePath();
+    c.fillStyle=`rgb(${r},${g},${b})`;c.fill();
+    if(a.eng>0){c.strokeStyle="rgba(255,255,255,.9)";c.lineWidth=1.2;c.stroke()}
+    c.restore();
+    if(a.mem>0){                                  // clon de memoria: anillo punteado
+      c.save();c.setLineDash([2,3]);c.strokeStyle=`rgba(192,139,255,${.35+.55*a.mem})`;
+      c.lineWidth=1.3;c.beginPath();c.arc(a.x,a.y,9,0,6.283);c.stroke();c.restore();
+    }
+    if(a.eng>0&&a.tgt&&a.tgt.alive){ // sinapsis inmunológica
+      c.strokeStyle="rgba(255,255,255,.5)";c.lineWidth=1;
+      c.beginPath();c.moveTo(a.x,a.y);c.lineTo(a.tgt.x,a.tgt.y);c.stroke();
+    }
+    if(i===0&&S.gen>0){c.beginPath();c.arc(a.x,a.y,11,0,6.283);c.strokeStyle=css("--good");c.lineWidth=1.6;c.stroke()}
+  });
+  c.fillStyle="rgba(233,238,245,.85)";c.font='12px "IBM Plex Mono",monospace';
+  c.fillText(`gen ${S.gen} · t = ${(S.tick*TICK_S/3600).toFixed(1)} h / ${(P.genTicks*TICK_S/3600).toFixed(1)} h`,13,21);
+  c.fillStyle=S.relapse?"rgba(255,158,87,.9)":"rgba(116,227,155,.9)";
+  c.fillText(S.relapse?"recidiva desde clones residuales":"lesión nueva",13,37);
+}
+function lineChart(id,series,opts={}){
+  const cv=$(id),dpr=window.devicePixelRatio||1,w=cv.clientWidth||340,h=cv.clientHeight||104;
+  cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h);
+  const n=S.hist.length,pad={l:36,r:8,t:7,b:16};
+  c.strokeStyle=css("--line");c.lineWidth=1;c.strokeRect(pad.l,pad.t,w-pad.l-pad.r,h-pad.t-pad.b);
+  c.fillStyle=css("--mut");c.font='10px "IBM Plex Mono",monospace';
+  if(!n){c.fillText("esperando la primera ronda…",pad.l+7,h/2);return}
+  let mn=opts.min??Infinity,mx=opts.max??-Infinity;
+  if(opts.min===undefined||opts.max===undefined)for(const s of series)for(const v of s.v){
+    if(opts.min===undefined)mn=Math.min(mn,v);if(opts.max===undefined)mx=Math.max(mx,v)}
+  if(mx===mn)mx=mn+1;
+  const X=i=>pad.l+(n===1?.5:i/(n-1))*(w-pad.l-pad.r),Y=v=>pad.t+(1-(v-mn)/(mx-mn))*(h-pad.t-pad.b);
+  const f=v=>Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
+  c.fillText(f(mx),3,pad.t+8);c.fillText(f(mn),3,h-pad.b);c.fillText("gen "+S.hist[n-1].gen,w-pad.r-42,h-4);
+  if(mn<0&&mx>0){c.setLineDash([3,3]);c.beginPath();c.moveTo(pad.l,Y(0));c.lineTo(w-pad.r,Y(0));c.stroke();c.setLineDash([])}
+  for(const s of series){
+    c.strokeStyle=s.c;c.lineWidth=s.w||1.7;c.beginPath();
+    s.v.forEach((v,i)=>i?c.lineTo(X(i),Y(v)):c.moveTo(X(i),Y(v)));c.stroke();
+    if(n===1){c.fillStyle=s.c;c.beginPath();c.arc(X(0),Y(s.v[0]),2.5,0,6.283);c.fill()}
+  }
+}
+const sm=(k,m=5)=>{const h=S.hist.slice(-m);return h.reduce((s,x)=>s+x[k],0)/h.length};
+const pc=x=>Math.round(100*x)+"%";
+function insight(){
+  const n=S.hist.length,box=$("insight");
+  if(n<3){box.innerHTML=`<p class="note">Van ${n} ronda(s) de selección. Las tendencias se leen a partir de ~10; con Turbo son unos segundos cada una.</p>`;return}
+  const tcr=sm("tcr"),pd1=sm("pd1"),mmp=sm("mmp"),ifng=sm("ifng"),hk=sm("hk"),tum=sm("tumor"),kills=sm("kills"),dead=sm("dead");
+  const L=S.hist[n-1],I=L.init,first=S.hist.slice(0,3).reduce((s,x)=>s+x.tumor,0)/Math.min(3,n);
+  const p=[];
+  p.push(tcr>.65?`<p><b>Brazo TCR dominante</b> <span class="tag">${tcr.toFixed(2)}</span>: cazan por antígeno presentado en MHC-I, y dejan correr a los clones que perdieron presentación.</p>`
+       :tcr<.35?`<p><b>Brazo NKR dominante</b> <span class="tag">${tcr.toFixed(2)}</span>: cazan por falta de lo propio, de modo que la presión cae sobre los clones MHC-I⁻ y protege a los MHC-I⁺.</p>`
+       :`<p><b>Reparto TCR/NKR</b> <span class="tag">${tcr.toFixed(2)}</span>: con los dos modos de escape presentes a la vez, ninguno de los dos brazos puro se impone.</p>`);
+  p.push(pd1<.35?`<p><b>PD-1 bajo</b> <span class="tag">${pd1.toFixed(2)}</span>, el equivalente evolutivo de un bloqueo de punto de control: menos agotamiento, al precio de ${hk.toFixed(1)} lisis de epitelio sano por ronda.</p>`
+       :pd1>.65?`<p><b>PD-1 alto</b> <span class="tag">${pd1.toFixed(2)}</span>: conservan la tolerancia al tejido sano y pagan con agotamiento frente a PD-L1.</p>`
+       :`<p><b>PD-1 intermedio</b> <span class="tag">${pd1.toFixed(2)}</span>: equilibrio entre agotamiento y autorreactividad, con ${hk.toFixed(1)} lisis de sano por ronda.</p>`);
+  p.push(mmp>.6?`<p><b>MMP alta</b> <span class="tag">${mmp.toFixed(2)}</span>: el colágeno es la barrera limitante y compensa pagar su degradación aunque los CAFs lo repongan.</p>`
+       :mmp<.3?`<p><b>MMP baja</b> <span class="tag">${mmp.toFixed(2)}</span>: con este estroma no compensa el costo, y la ruta de entrada pesa más que abrirse paso.</p>`
+       :`<p><b>MMP intermedia</b> <span class="tag">${mmp.toFixed(2)}</span>.</p>`);
+  p.push(ifng>.6?`<p><b>IFN-γ alto</b> <span class="tag">${ifng.toFixed(2)}</span>: fuerzan la presentación de MHC-I para crear sus propios blancos, e inducen de paso más PD-L1.</p>`
+       :ifng<.3?`<p><b>IFN-γ bajo</b> <span class="tag">${ifng.toFixed(2)}</span>: evitan inducir PD-L1, a costa de no recuperar presentación en los clones silenciados.</p>`
+       :`<p><b>IFN-γ intermedio</b> <span class="tag">${ifng.toFixed(2)}</span>.</p>`);
+  const rel=S.hist.slice(-10).filter(x=>x.relapse).length;
+  p.push(rel>=8?`<p><b>Enfermedad persistente</b>: ${rel} de las últimas ${Math.min(10,n)} rondas arrancaron como recidiva de los clones que sobrevivieron a la ronda previa, así que el tumor que enfrentan está editado por ellos mismos.</p>`
+      :rel===0?`<p><b>Sin residuo</b>: cada ronda arranca como lesión nueva, porque la anterior terminó en control.</p>`
+      :`<p><b>Mixto</b>: ${rel} de las últimas ${Math.min(10,n)} rondas fueron recidivas de clones residuales y el resto, lesiones nuevas.</p>`);
+  const cl=S.hist.slice(-10).filter(x=>x.cleared).length;
+  if(cl)p.push(`<p><b>Control completo</b> en ${cl} de las últimas ${Math.min(10,n)} rondas${L.cleared?`, la última a las ${(L.ticks*TICK_S/3600).toFixed(1)} h`:""}.</p>`);
+  p.push(`<p><b>Balance</b>: ${Math.round(tum)} células tumorales al cierre frente a ~${Math.round(first)} en las primeras rondas; ${Math.round(kills)} lisis y ${dead.toFixed(1)} linfocitos agotados hasta morir por ronda.</p>`);
+  if(!L.cleared)p.push(`<p><b>Inmunoedición</b>: entre lo que sobrevive, ${pc(L.loss)} perdió MHC-I y ${pc(L.noag)} perdió antígeno (al inicio ${pc(I.loss)} y ${pc(I.noag)}); PD-L1 medio ${L.pdl1.toFixed(2)} contra ${I.pdl1.toFixed(2)} inicial.</p>`);
+  box.innerHTML=p.join("");
+}
+function onGeneration(){
+  const h=S.hist;
+  lineChart("cFit",[{v:h.map(x=>x.mean),c:css("--mut"),w:1.2},{v:h.map(x=>x.best),c:css("--good")}]);
+  lineChart("cTum",[{v:h.map(x=>x.tumor),c:css("--bad")}],{min:0});
+  lineChart("cGen",[{v:h.map(x=>x.tcr),c:css("--acc")},{v:h.map(x=>x.pd1),c:css("--bad")},
+    {v:h.map(x=>x.mmp),c:css("--ochre")},{v:h.map(x=>x.ifng),c:css("--good")}],{min:0,max:1});
+  lineChart("cPhe",[{v:h.map(x=>x.loss),c:css("--vio")},{v:h.map(x=>x.noag),c:"#ff9e57"},
+    {v:h.map(x=>x.pdl1),c:css("--ink")}],{min:0,max:1});
+  insight();
+}
+function hud(){
+  let can=0;for(const c of S.cells)if(c.alive&&c.k===1)can++;
+  $("sGen").textContent=S.gen;
+  $("sTime").textContent=(S.tick*TICK_S/3600).toFixed(1)+" h";
+  $("sCan").textContent=can;
+  $("sKill").textContent=S.agents.reduce((s,a)=>s+a.kills,0);
+  const mem=S.agents.filter(a=>a.mem>0),nai=S.agents.filter(a=>!(a.mem>0));
+  $("sMemPool").textContent=S.memory.length;
+  $("sMemAg").textContent=mem.length;
+  $("sMemMatch").textContent=mem.length?(mem.reduce((s,a)=>s+a.mem,0)/mem.length).toFixed(2):"—";
+  const km=mem.length?mem.reduce((s,a)=>s+a.kills,0)/mem.length:null;
+  const kn=nai.length?nai.reduce((s,a)=>s+a.kills,0)/nai.length:null;
+  $("sMemKill").textContent=km===null?"—":`${km.toFixed(1)}/${(kn??0).toFixed(1)}`;
+  const hrs=S.tick*TICK_S/3600,tot=S.agents.reduce((s,a)=>s+a.kills,0);
+  $("sKpd").textContent=hrs>0?(tot/S.agents.length*24/hrs).toFixed(1):"—";
+  const gr=Math.log(2)/P.doublingH*P.accel;
+  $("sKappa").textContent=hrs>0&&can>0?((tot/hrs/can)/gr).toFixed(3):"—";
+  $("sDis").textContent=S.disseminated;
+  const vivos=S.agents.filter(a=>!a.dead).length;
+  $("sTil").textContent=(vivos/((W*H)/1e6)).toFixed(0);
+}
+function toast(t){const e=$("toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,1800)}
+function loop(){
+  if(running){
+    if(speed===0){const t0=performance.now();while(performance.now()-t0<26)step()}
+    else for(let i=0;i<speed;i++)step();
+  }
+  render();hud();requestAnimationFrame(loop);
+}
+function initUI(){
+  fcv=document.createElement("canvas");fcv.width=GX;fcv.height=GY;
+  fctx=fcv.getContext("2d");fimg=fctx.createImageData(GX,GY);
+  buildSliders();$("presetNote").textContent=PRESETS.pdac.note;
+  $("preset").addEventListener("change",e=>{
+    const p=PRESETS[e.target.value];if(!p)return;
+    Object.assign(Pnext,p);buildSliders();$("presetNote").textContent=p.note;
+    toast("Microambiente nuevo en la próxima ronda");
+  });
+  $("play").addEventListener("click",e=>{running=!running;
+    e.target.textContent=running?"⏸ Pausa":"▶ Seguir";e.target.classList.toggle("on",running)});
+  document.querySelectorAll("[data-speed]").forEach(b=>b.addEventListener("click",()=>{
+    speed=+b.dataset.speed;document.querySelectorAll("[data-speed]").forEach(x=>x.classList.toggle("on",x===b))}));
+  $("fieldSel").addEventListener("change",e=>fieldMode=e.target.value);
+  $("trails").addEventListener("change",e=>{showTrails=e.target.checked;if(!showTrails)S.agents.forEach(a=>a.trail.length=0)});
+  $("reset").addEventListener("click",()=>{S.genomes=null;S.hist=[];S.gen=0;S.champ=null;initWorld();onGeneration();
+    toast("Población nueva, redes al azar")});
+  $("copy").addEventListener("click",async()=>{
+    if(!S.champ){toast("Aún no hay campeón: deja correr una ronda");return}
+    const j=JSON.stringify({arch:[NIN,NH,NOUT],gen:S.gen-1,tick_s:TICK_S,px_um:1,params:P,
+      genes:{tcr:S.champ.tcr,pd1:S.champ.pd1,mmp:S.champ.mmp,ifng:S.champ.ifng},
+      w:Array.from(S.champ.w,v=>+v.toFixed(4))},null,1);
+    try{await navigator.clipboard.writeText(j);toast("Genoma del campeón copiado")}catch(e){toast("El navegador no permitió copiar")}
+  });
+  window.addEventListener("resize",onGeneration);
+  initWorld();onGeneration();requestAnimationFrame(loop);
+}
+if(typeof document!=="undefined"&&document.getElementById("world"))initUI();
+</script>
+</body>
+</html>
