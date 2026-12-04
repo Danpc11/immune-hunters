@@ -27,6 +27,7 @@ import {availableParallelism} from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {modelHash} from "./provenance.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -94,7 +95,7 @@ const num = v => (v === null || v === undefined || !Number.isFinite(v)) ? "" : (
 export function rowsFor(task, hist, TICK_S) {
   const extra = Object.keys(task.params);
   return hist.map(h => {
-    const r = [task.preset, task.replicate, task.seed, h.gen, h.ticks,
+    const r = [task.modelo, task.preset, task.replicate, task.seed, h.gen, h.ticks,
                (h.ticks * TICK_S / 3600).toFixed(3), h.cleared ? 1 : 0, h.relapse ? 1 : 0,
                h.tumor, h.kills, h.hk, h.dead,
                h.best.toFixed(4), h.mean.toFixed(4),
@@ -136,11 +137,14 @@ else {
   }
 
   const seeds = seedList(opt.seeds);
+  // Huella del núcleo en la primera columna, como en el resto de las salidas: sin ella nada
+  // distingue un CSV del núcleo actual de uno producido por otra versión del modelo.
+  const MH = modelHash();
   const cells = grid(opt.sweep);
   let tasks = [];
   let n = 0;
   for (const params of cells) for (const seed of seeds) {
-    tasks.push({preset: opt.preset, params, seed, replicate: n++,
+    tasks.push({modelo: MH, preset: opt.preset, params, seed, replicate: n++,
                 generations: opt.generations, genTicks: opt.genTicks});
   }
   if (opt.shard) {
@@ -153,7 +157,7 @@ else {
   const extra = Object.keys(opt.sweep);
   fs.mkdirSync(path.dirname(path.resolve(opt.out)), {recursive: true});
   const csv = fs.createWriteStream(opt.out);
-  csv.write(COLS.concat(extra).join(",") + "\n");
+  csv.write(["modelo", ...COLS, ...extra].join(",") + "\n");
   const champs = opt.champions ? fs.createWriteStream(opt.champions) : null;
 
   const jobs = Math.max(1, Math.min(opt.jobs, tasks.length));

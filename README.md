@@ -17,8 +17,7 @@ web/index.html            modelo + interfaz (fuente única del modelo)
 sim/core.mjs              núcleo extraído, sin DOM, con PRNG sembrado
 sim/run.mjs               arnés de barrido → CSV ordenado
 tools/extract-core.py     regenera sim/core.mjs desde la página
-cluster/sweep.sbatch      job array de SLURM
-cluster/merge.sh          une las particiones del array
+cluster/correr.sh         corridas largas en el servidor (invariantes primero, tope de 25 hilos)
 analysis/analyze.py       resumen entre semillas y figuras
 analysis/signos.mjs       validaciones de signo contra resultados publicados, con veredicto
 analysis/ensayos.mjs      banco de ensayos virtuales: desenlaces clínicos conocidos, con marcador
@@ -501,35 +500,47 @@ Tres de los cinco ensayos esperan que la terapia **no** funcione. No es pesimism
 discriminan, porque cualquier modelo donde la inmunidad mejora al quitarle obstáculos los falla,
 y son los que la clínica ya zanjó.
 
-**Marcador actual: 4 de 6.**
+**Marcador actual: 4 de 6, sin contradicciones** (núcleo `9246a45042b6`, `exChronic` 0.006,
+8 semillas pareadas, 20 rondas):
 
 | ensayo | esperado | observado | |
 |---|---|---|---|
-| PEGPH20 (HALO-301) | sin cambio | −1% | reproduce |
-| anti-PD-1 en monoterapia | sin cambio | −4% | reproduce, al límite |
-| depletar estroma | empeora | +2%, 6/6 semillas | reproduce |
-| CXCR4+PD-1 contra CXCR4 solo | mejora | −5%, 6/6 | reproduce |
-| CXCR4+PD-1 contra PD-1 solo | mejora | −1%, 4/6 | **no concluyente** |
-| anti-CSF1R+PD-1 contra PD-1 solo | mejora | −1%, 4/6 | **no concluyente** |
+| PEGPH20 (HALO-301) | sin cambio | +3% | reproduce |
+| anti-PD-1 en monoterapia | sin cambio | −0.4% | reproduce |
+| depletar estroma | empeora | +2%, 8/8 semillas | reproduce |
+| CXCR4+PD-1 contra CXCR4 solo | mejora | −1%, 6/8 | reproduce |
+| CXCR4+PD-1 contra PD-1 solo | mejora | +1%, 4/8 | **no concluyente** |
+| anti-CSF1R+PD-1 contra PD-1 solo | mejora | 0%, 4/7 | **no concluyente** |
 
-Las dos que fallan tienen la misma firma: ninguna combinación bate al anti-PD-1 solo, porque en
-el modelo el punto de control ya hace casi todo el trabajo (los efectores funcionales en el nido
-pasan de 0.20 a 0.41 con sólo bloquear PD-1). En PDAC humano el anti-PD-1 en monoterapia no hace
-nada, y la razón es que el problema es el acceso y la disfunción crónica, no la señal de PD-1 en
-la sinapsis.
+**`exChronic` se calibró contra el fracaso del anti-PD-1, y el barrido muestra que no basta.**
+El banco señaló el cociente entre el agotamiento crónico y la sinapsis con PD-L1: con el valor
+anterior (0.002) el anti-PD-1 solo bajaba el tumor un 5%, y las dos combinaciones con PD-1 no
+eran «no concluyentes» sino **contradichas** (perdían contra PD-1 solo en 6 de 8 semillas), así
+que `ensayos.mjs` salía con código 1. Recorriendo el eje con todo lo demás fijo:
 
-**El banco localizó una mala calibración que los observables espaciales no podían ver**, y la
-localizó en un cociente concreto: el peso del agotamiento crónico frente al de la sinapsis con
-PD-L1. Subiendo el crónico de 0.002 a 0.006, el efecto del anti-PD-1 cae de −4.7% a −0.6%:
+| `exChronic` | marcador | contradichos | anti-PD-1 contra control | efectores funcionales en nido |
+|---|---|---|---|---|
+| 0.002 | 4/6 | 2 | −5% | 0.29 |
+| 0.004 | 3/6 | 0 | −1% | 0.22 |
+| **0.006** | **4/6** | **0** | −0.4% | 0.16 |
+| 0.008 | 4/6 | 0 | −1% | 0.15 |
+| 0.010 | 3/6 | 0 | −0.4% | 0.08 |
 
-| `exChronic` | efecto del anti-PD-1 sobre la carga tumoral |
-|---|---|
-| 0.002 | −4.7% |
-| 0.006 | −0.6% |
+```bash
+for ex in 0.002 0.004 0.006 0.008 0.010; do
+  node analysis/ensayos.mjs --base exChronic=$ex --seeds 8 --generations 20 --last 6 --out data/ensayos_ex$ex.csv
+done
+```
 
-Ese cociente no es libre: lo fija el hecho clínico de que el anti-PD-1 fracasa en PDAC, y por eso
-debe calibrarse contra él en vez de elegirse. Es exactamente el tipo de restricción que sólo
-aparece cuando se obliga al modelo a reproducir desenlaces y no sólo distribuciones.
+0.006 es el menor valor que reproduce el fracaso clínico del anti-PD-1 sin contradecir ningún
+desenlace, y deja la fracción funcional en el nido en 0.16, cerca del 0.19 de la exclusión
+funcional. Pero subir el agotamiento **no crea la sinergia**: la quita del anti-PD-1 encogiendo
+todos los efectos hacia cero, y a 0.010 la inmunidad queda casi inerte y se pierde también
+CXCR4+PD-1 contra CXCR4. Las dos combinaciones que faltan necesitan que el acceso al nido
+limite de verdad, y los dos mecanismos de acceso que mueven (retención por macrófagos y por
+CXCL12) son justo los que `signos.mjs` encuentra inertes a su intensidad por omisión. El
+siguiente paso es, por tanto, el barrido de `macroCapt` y de la retención por CXCL12 sobre esta
+base, no más ajuste de `exChronic`.
 
 ### Validaciones de signo: la compuerta antes de creerle nada
 
@@ -549,26 +560,27 @@ intervenciones con el repertorio libre, en contra de la regla que el propio proy
 dado. Y **el veredicto exige consistencia entre semillas pareadas**, no una diferencia de medias:
 si el signo no se repite, la prueba sale "no concluyente", que es una respuesta y no un fallo.
 
-Con 8 semillas pareadas y 14 rondas, sobre el núcleo con arquitectura glandular:
+Con 8 semillas pareadas y 20 rondas, sobre el núcleo `9246a45042b6` (`analysis/signos.csv`):
 
 | prueba | referencia | esperado | observado | veredicto |
 |---|---|---|---|---|
-| depletar estroma | Rhim, Özdemir 2014; Chen 2021 | el tumor no baja | 273 → 285, **8/8 semillas**; diseminación 14.5 → 21.8 | **a favor** |
-| degradar matriz sola | HALO-301, *JCO* 2020 | sin beneficio | 273 → 286, **8/8 semillas** | **a favor** |
-| depletar macrófagos | Peranzoni 2018 | infiltración sube | media +9% pero 4/8 y 4/8 | no concluyente |
-| bloquear CXCR4 | Feig 2013 | infiltración sube | media −2% con 5/8 subiendo | no concluyente |
+| depletar estroma | Rhim, Özdemir 2014; Chen 2021 | el tumor no baja | 278 → 287, **8/8 semillas**; diseminación 19.8 → 26.1 | **a favor** |
+| degradar matriz sola | HALO-301, *JCO* 2020 | sin beneficio | 278 → 287, **7/8 semillas** | **a favor** |
+| depletar macrófagos | Peranzoni 2018 | infiltración sube | 0.664 → 0.666, 4/8 y 4/8 | no concluyente |
+| bloquear CXCR4 | Feig 2013 | infiltración sube | media −2% con 3/8 subiendo | no concluyente |
 
 Las dos que pasan son las que más importan, porque son las que el modelo podría haber
 contradicho con facilidad: reproduce que **depletar el estroma empeora** —con la diseminación
-una vez y media mayor, que es la vía por la que se paga el confinamiento perdido— y que
+un tercio mayor, que es la vía por la que se paga el confinamiento perdido— y que
 **degradar la matriz sola no da beneficio**, que es el resultado de un ensayo de fase III con
-492 pacientes. Ninguno de los dos se ajustó para salir así, y los dos salen en las ocho semillas.
+492 pacientes. Ninguno de los dos se ajustó para salir así, y salen en ocho y siete de ocho semillas.
 
-**Las dos no concluyentes enseñan por qué el criterio no es la media.** En los macrófagos la
-media sube un 9%, que leído solo diría "reproduce a Peranzoni"; el signo por semilla se parte
-4 y 4, así que ese 9% lo cargan dos o tres semillas. En CXCR4 pasa lo contrario: la media baja
-un 2% mientras cinco de ocho semillas suben. En los dos casos media y signo dicen cosas
-distintas, que es la firma de un efecto de varianza alta y dependiente de la semilla. Por eso el
+**Las dos no concluyentes enseñan por qué el criterio no es la media.** En una corrida anterior, en los
+macrófagos la media subía un 9%, que leído solo diría "reproduce a Peranzoni", mientras el signo
+por semilla se partía 4 y 4: ese 9% lo cargaban dos o tres semillas; con el núcleo actual la
+media ya no se mueve y el signo sigue partido. En CXCR4 la media baja un 2% con las diferencias
+por semilla entre −0.13 y +0.12. En los dos casos el signo por semilla no se sostiene, que
+es la firma de un efecto de varianza alta y dependiente de la semilla. Por eso el
 arnés imprime las diferencias pareadas una por una y avisa cuando la media se mueve sin que el
 signo acompañe. Los dos mecanismos están implementados pero son **inertes a su intensidad por
 omisión**: no hay nada que afirmar sobre ellos hasta el barrido, donde `macroCapt` se explora
@@ -730,8 +742,8 @@ El servidor de trabajo no tiene gestor de colas, así que no hay nada que encola
 proceso reparte el trabajo entre los núcleos disponibles.
 
 ```bash
-nohup bash cluster/correr.sh fases 44  > logs/fases.log 2>&1 &
-nohup bash cluster/correr.sh sobol 44  > logs/sobol.log 2>&1 &
+nohup bash cluster/correr.sh fases 25  > logs/fases.log 2>&1 &
+nohup bash cluster/correr.sh sobol 25  > logs/sobol.log 2>&1 &
 tail -f logs/fases.log
 ```
 
@@ -739,18 +751,10 @@ El script corre primero las invariantes del núcleo y **no arranca si fallan**. 
 corridas escriben incrementalmente y aceptan `--resume`, así que se pueden interrumpir sin
 perder trabajo.
 
-### Notas de la versión anterior, con SLURM
-
-```bash
-sbatch cluster/sobol.sbatch                  # sensibilidad global sobre los 19 parámetros
-sbatch cluster/fases.sbatch                  # diagrama de fases a resolución alta
-sbatch cluster/sweep.sbatch                  # barrido de rejilla, editable dentro del script
-bash cluster/merge.sh data/sweep data/sweep.csv
-python3 analysis/analyze.py data/sweep.csv --last 10
-```
-
-El job array reparte las réplicas con `--shard i/n`, así que el número de tareas se
-cambia sólo en la directiva `--array`.
+Modos: `mecanismos`, `fases`, `sobol`, `barrido`, `calibrar`, `signos` y `ensayos`. El segundo
+argumento es el número de hilos, con un tope de 25 que el script hace cumplir porque el servidor
+es compartido. Los scripts de SLURM de la versión anterior se retiraron con el cambio de
+servidor.
 
 ## Salida
 

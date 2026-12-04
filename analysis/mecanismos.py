@@ -49,8 +49,29 @@ OUTCOMES = ["tumor", "cleared", "kills_per_ctl_day", "til_mm2", "til_tumor_mm2",
             "clonality", "disseminated"]
 
 
+def model_hash() -> str:
+    """La misma huella que sim/provenance.mjs: sha256 de sim/core.mjs, 12 caracteres."""
+    import hashlib
+    return hashlib.sha256((ROOT / "sim" / "core.mjs").read_bytes()).hexdigest()[:12]
+
+
+def file_hashes(path: pathlib.Path) -> set[str]:
+    """Huellas presentes en un CSV de sim/run.mjs; vacío si es anterior a la columna `modelo`."""
+    with path.open() as f:
+        head = f.readline().rstrip("\n").split(",")
+        if not head or head[0] != "modelo":
+            return set()
+        return {line.split(",", 1)[0] for line in f if line.strip()}
+
+
 def complete(path: pathlib.Path, seeds: int, generations: int) -> bool:
+    """Completo sólo si tiene todas las filas Y lo produjo el núcleo actual. Antes bastaba con
+    el número de filas, así que un archivo de otra versión del modelo se daba por bueno y el
+    resumen mezclaba núcleos sin aviso."""
     if not path.exists():
+        return False
+    if file_hashes(path) != {model_hash()}:
+        print(f"~ {path.name} es de otro núcleo (o no lleva huella): se rehace", flush=True)
         return False
     with path.open() as f:
         n = sum(1 for _ in f) - 1
@@ -84,6 +105,13 @@ def resumir(a: argparse.Namespace) -> int:
 
     rng = np.random.default_rng(1)
     rows = []
+    actual = model_hash()
+    ajenos = [p.name for p in sorted(DATA.glob("*.csv")) if file_hashes(p) != {actual}]
+    if ajenos:
+        print(f"Se niega a resumir: {len(ajenos)} archivo(s) no son del núcleo {actual} "
+              f"({', '.join(ajenos[:4])}{'…' if len(ajenos) > 4 else ''}). "
+              "Rehazlos con `correr`.", file=sys.stderr)
+        return 1
     for arm in ARMS:
         for preset in PRESETS:
             path = DATA / f"{arm}_{preset}.csv"
@@ -97,7 +125,7 @@ def resumir(a: argparse.Namespace) -> int:
                 if not len(x):
                     continue
                 boot = np.median(rng.choice(x, size=(2000, len(x)), replace=True), axis=1)
-                rows.append({"brazo": arm, "preset": preset, "observable": col,
+                rows.append({"modelo": actual, "brazo": arm, "preset": preset, "observable": col,
                              "n_semillas": len(x), "mediana": np.median(x),
                              "ic95_bajo": np.percentile(boot, 2.5),
                              "ic95_alto": np.percentile(boot, 97.5)})

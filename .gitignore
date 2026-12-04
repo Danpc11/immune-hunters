@@ -3,3 +3,4 @@ node_modules/
 logs/
 analysis/figs/
 .DS_Store
+__pycache__/

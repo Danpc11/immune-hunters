@@ -4,6 +4,7 @@
  *
  *   node analysis/ensayos.mjs --seeds 8 --generations 20 --last 6 --jobs 25 --out ensayos.csv
  *   node analysis/ensayos.mjs --ensayo halo301 --seeds 12
+ *   node analysis/ensayos.mjs --base exChronic=0.006 --seeds 8   (sobrescribe el microambiente BASE)
  *
  * Es distinto de analysis/signos.mjs, y la diferencia importa. Allí se comprueba el signo de un
  * MECANISMO sobre la distribución espacial; aquí se comprueba el desenlace de una TERAPIA sobre
@@ -42,7 +43,10 @@ const media = a => {const v = a.filter(Number.isFinite);
  * Tratar sobre un microambiente que no reproduce el fenotipo humano no significaría nada. */
 const BASE = {
   continuo: 1, evolve: 0,
-  vesselClearUm: 200, exChronic: 0.002, egress: 0.00012, lifeH: 48,
+  // exChronic calibrado contra el fracaso del anti-PD-1 en monoterapia (barrido 0.002–0.010,
+  // 8 semillas): con 0.002 el anti-PD-1 solo baja el tumor un 5% y las dos combinaciones con
+  // PD-1 salen contradichas; 0.006 es el menor valor sin contradicciones. Ver README.
+  vesselClearUm: 200, exChronic: 0.006, egress: 0.00012, lifeH: 48,
   recruit: 0.008, recruitFloor: 0.10, chemoBasal: 0.06, dwellMin: 15,
 };
 
@@ -102,8 +106,8 @@ if (process.env.IH_ENS_WORKER === "1") {
   process.on("message", job => {
     if (job === "stop") return process.exit(0);
     try {
-      const {params, seed, gens, last} = job;
-      const {hist} = runReplicate({preset: "pdac", params: {...BASE, ...params},
+      const {params, base, seed, gens, last} = job;
+      const {hist} = runReplicate({preset: "pdac", params: {...base, ...params},
                                    seed, generations: gens});
       const t = hist.slice(-last);
       process.send({...job, out: {
@@ -124,6 +128,17 @@ else {
   const JOBS = Math.max(1, Math.min(num("--jobs", availableParallelism() - 1), 128));
   const ENDPOINT = str("--endpoint", "tumor");
   const solo = str("--ensayo", null);
+  // --base k=v,... sobrescribe el microambiente de partida en todos los brazos, para calibrar
+  // un parámetro de BASE contra el marcador sin editar el archivo.
+  const base = {...BASE};
+  for (const kv of (str("--base", "") || "").split(",").filter(Boolean)) {
+    const [k, v] = kv.split("=");
+    if (!(k in BASE) && !process.argv.includes("--forzar")) {
+      console.error(`--base: ${k} no está en BASE (${Object.keys(BASE).join(", ")}); --forzar para aceptarlo`);
+      process.exit(2);
+    }
+    base[k] = +v;
+  }
   const nombres = solo ? [solo] : Object.keys(ENSAYOS);
   for (const n of nombres) if (!ENSAYOS[n]) {
     console.error(`Ensayo desconocido: ${n}. Hay: ${Object.keys(ENSAYOS).join(", ")}`);
@@ -136,7 +151,7 @@ else {
   for (const n of nombres) for (const [brazo, params] of Object.entries(ENSAYOS[n].brazos)) {
     for (let s = 0; s < SEEDS; s++) {
       const seed = 7200 + s, clave = `${JSON.stringify(params)}|${seed}`;
-      if (!unicos.has(clave)) unicos.set(clave, {params, seed, gens: GENS, last: LAST, destinos: []});
+      if (!unicos.has(clave)) unicos.set(clave, {params, base, seed, gens: GENS, last: LAST, destinos: []});
       unicos.get(clave).destinos.push({ensayo: n, brazo});
     }
   }
@@ -180,7 +195,8 @@ else {
   process.stderr.write("\n");
 
   console.log(`\nBanco de ensayos virtuales · núcleo ${modelHash()} · desenlace: ${ENDPOINT}`
-    + ` (menos es mejor) · ${SEEDS} semillas pareadas, ${GENS} rondas\n`);
+    + ` (menos es mejor) · ${SEEDS} semillas pareadas, ${GENS} rondas`);
+  console.log(`base: ${Object.entries(base).map(([k, v]) => `${k}=${v}`).join(" ")}\n`);
 
   let aciertos = 0, pruebas = 0, encontra = 0;
   for (const n of nombres) {
@@ -233,9 +249,9 @@ else {
   if (OUT) {
     const campos = ["tumor", "fun_frac_tumor", "fun_tumor_mm2", "til_tumor_mm2",
                     "kills_per_ctl_day", "disseminated"];
-    const filas = [["modelo", "ensayo", "brazo", "seed", "rondas", ...campos].join(",")];
+    const filas = [["modelo", "exChronic", "ensayo", "brazo", "seed", "rondas", ...campos].join(",")];
     for (const n of nombres) for (const b of Object.keys(res[n])) for (const r of res[n][b]) {
-      filas.push([modelHash(), n, b, r.seed, GENS,
+      filas.push([modelHash(), base.exChronic, n, b, r.seed, GENS,
                   ...campos.map(k => Number.isFinite(r[k]) ? r[k].toFixed(6) : "")].join(","));
     }
     fs.writeFileSync(OUT, filas.join("\n") + "\n");
