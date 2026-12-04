@@ -21,6 +21,7 @@ cluster/sweep.sbatch      job array de SLURM
 cluster/merge.sh          une las particiones del array
 analysis/analyze.py       resumen entre semillas y figuras
 analysis/signos.mjs       validaciones de signo contra resultados publicados, con veredicto
+analysis/ensayos.mjs      banco de ensayos virtuales: desenlaces clínicos conocidos, con marcador
 analysis/calibrar.mjs     barrido de calibración de la barrera estromal → CSV de observables
 analysis/calibrar_score.py  puntuación contra los objetivos de imagen
 analysis/objetivos_pdac.json  bandas objetivo, cada una con su fuente
@@ -425,6 +426,110 @@ omisión son inertes**: la retención por macrófagos (`macroCapt` 0.04) y la re
 no bastan para mover la distribución espacial. Por eso `macroCapt` entra al barrido de
 calibración con un rango que llega a 0.20, y por eso ninguna afirmación sobre esos dos
 mecanismos debe hacerse antes del barrido.
+
+### Exclusión funcional: seis hipótesis falsadas y la que quedó en pie
+
+La fracción de linfocitos dentro del nido no se movía de ~0.65 hiciera uno lo que hiciera. Seis
+mecanismos, uno por uno, con cuatro semillas y el repertorio congelado:
+
+| hipótesis | mecanismo | resultado |
+|---|---|---|
+| el estroma es estrecho | `separaUm` 20 → 180 µm | **falsada**: sin efecto, aun con el tumor ocupando el 2% de la lesión |
+| falta una barrera al entrar | membrana basal `bm` 0 → 0.95 | **falsada**: con ~2300 pasos por ronda el linfocito reintenta sin límite |
+| el nido los llama | `chemoBasal` 0.30 → 0 | **falsada**: sin gradiente se acumulan igual |
+| la sinapsis los atrapa | `dwellMin` 0 → 40 min | **falsada**: sólo suelta las improductivas |
+| vuelven a enganchar sin pausa | rearme `rearmMin` 0 → 90 min | **falsada**: lo empeora |
+| el estroma es una zona de inanición | `feed` basal 0 → 0.0015 | **falsada**: sube todas las densidades, la razón no cambia |
+
+Cada falsación cerró una familia de explicaciones, y la quinta dio el dato que importaba: **el
+76% de los linfocitos del tejido estaba en sinapsis en cualquier instante**. El nido no atraía,
+absorbía. Pero soltar la sinapsis tampoco bastó, porque el problema estaba antes: midiendo las
+densidades por compartimento salió un gradiente de **263 / 38 / 16 células por mm²** entre nido,
+margen y estroma —16×, y con el signo invertido respecto al humano, donde el estroma tiene más
+que el nido.
+
+**Lo que quedó en pie es dónde nace el linfocito.** Sembrados con 18 µm de holgura, 9 de 13
+vasos terminan dentro de la máscara tumoral o en su margen, porque el tumor crece un 34% sobre
+lo sembrado y se los come. El linfocito se extravasa pegado al nido, y ningún mecanismo
+posterior puede deshacer dónde nació. Es la misma clase de defecto que la masa confluente del
+principio: geometría, no movilidad.
+
+Con los vasos empujados al estroma (`vesselClearUm` 200 µm) y el agotamiento acoplado al
+tránsito, aparece lo que se buscaba:
+
+| | `vesselClearUm` 18 | `vesselClearUm` 200 |
+|---|---|---|
+| fracción de efectores **funcionales** en el nido | 0.39 [0.21, 0.65] | **0.19 [0.06, 0.34]** |
+| efectores funcionales en estroma (cél/mm²) | 4.6 | 11.6 |
+
+Baja en **8 de 8 semillas pareadas**, todas. Y el contraste que cierra el argumento:
+`til_frac_tumor` es idéntico en las dos columnas (0.57 y 0.57), así que el conteo total es
+ciego a un efecto que el conteo funcional separa limpiamente. El efector nace lejos, acumula exposición a TGF-β e hipoxia mientras
+cruza, y los pocos que llegan competentes son minoría: **exclusión funcional sin que nada impida
+el paso**, que es la hipótesis de estado estacionario escrita sobre la función en vez de sobre
+la posición.
+
+Esto obliga a cambiar el observable. `til_frac_tumor` cuenta linfocitos; `fun_frac_tumor` cuenta
+los que todavía pueden matar, y es el único de los dos que distingue los dos regímenes. En PDAC
+humano el estroma está lleno de CD8 disfuncionales, así que un modelo puede acertar la densidad
+total y seguir equivocado en lo que importa. Los observables nuevos (`fun_tumor_mm2`,
+`fun_margin_mm2`, `fun_stroma_mm2`, `fun_frac`, `fun_frac_tumor`) son el equivalente de un
+multiplex con PD-1/TOX, y son los que hay que calibrar.
+
+Mecanismos añadidos, todos con valor por omisión que reproduce el comportamiento anterior, de
+modo que nada de lo ya medido queda invalidado: `exChronic` (agotamiento por exposición durante
+el tránsito), `egress` (el efector se va, no sólo se muere, y `lifeH` vuelve a significar vida),
+`feed` (recuperación basal de energía), `rearmMin` (recarga de gránulos tras la lisis),
+`recruitFloor` (extravasación que no depende de CXCL9/10, sin la cual apagar la quimiocina
+vaciaba el tejido en vez de enfriarlo) y `bm` (membrana basal periglandular).
+
+### Banco de ensayos virtuales: la licencia para opinar sobre una terapia
+
+```bash
+node analysis/ensayos.mjs --seeds 8 --generations 20 --last 6 --jobs 25 --out ensayos.csv
+node analysis/ensayos.mjs --ensayo cxcr4 --seeds 12
+```
+
+Es distinto de `signos.mjs`, y la diferencia importa: allí se comprueba el signo de un
+**mecanismo** sobre la distribución espacial, aquí el desenlace de una **terapia** sobre la carga
+tumoral. Un modelo puede tener la mecánica bien y seguir ordenando mal las terapias, que es
+justo el error que haría inútil todo lo demás. La salida es un marcador: cuántos desenlaces ya
+conocidos reproduce. Ese número es la licencia del modelo para opinar sobre una combinación que
+nadie ha probado.
+
+Tres de los cinco ensayos esperan que la terapia **no** funcione. No es pesimismo: son los que
+discriminan, porque cualquier modelo donde la inmunidad mejora al quitarle obstáculos los falla,
+y son los que la clínica ya zanjó.
+
+**Marcador actual: 4 de 6.**
+
+| ensayo | esperado | observado | |
+|---|---|---|---|
+| PEGPH20 (HALO-301) | sin cambio | −1% | reproduce |
+| anti-PD-1 en monoterapia | sin cambio | −4% | reproduce, al límite |
+| depletar estroma | empeora | +2%, 6/6 semillas | reproduce |
+| CXCR4+PD-1 contra CXCR4 solo | mejora | −5%, 6/6 | reproduce |
+| CXCR4+PD-1 contra PD-1 solo | mejora | −1%, 4/6 | **no concluyente** |
+| anti-CSF1R+PD-1 contra PD-1 solo | mejora | −1%, 4/6 | **no concluyente** |
+
+Las dos que fallan tienen la misma firma: ninguna combinación bate al anti-PD-1 solo, porque en
+el modelo el punto de control ya hace casi todo el trabajo (los efectores funcionales en el nido
+pasan de 0.20 a 0.41 con sólo bloquear PD-1). En PDAC humano el anti-PD-1 en monoterapia no hace
+nada, y la razón es que el problema es el acceso y la disfunción crónica, no la señal de PD-1 en
+la sinapsis.
+
+**El banco localizó una mala calibración que los observables espaciales no podían ver**, y la
+localizó en un cociente concreto: el peso del agotamiento crónico frente al de la sinapsis con
+PD-L1. Subiendo el crónico de 0.002 a 0.006, el efecto del anti-PD-1 cae de −4.7% a −0.6%:
+
+| `exChronic` | efecto del anti-PD-1 sobre la carga tumoral |
+|---|---|
+| 0.002 | −4.7% |
+| 0.006 | −0.6% |
+
+Ese cociente no es libre: lo fija el hecho clínico de que el anti-PD-1 fracasa en PDAC, y por eso
+debe calibrarse contra él en vez de elegirse. Es exactamente el tipo de restricción que sólo
+aparece cuando se obliga al modelo a reproducir desenlaces y no sólo distribuciones.
 
 ### Validaciones de signo: la compuerta antes de creerle nada
 

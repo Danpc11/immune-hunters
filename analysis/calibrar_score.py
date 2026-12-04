@@ -22,8 +22,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PARAMS = ["separaUm", "nidoUm", "macroCapt", "recruit", "guideChemo", "lifeH",
-          "cooptUm", "dwellMin"]
+PARAMS = ["separaUm", "nidoUm", "vesselClearUm", "macroCapt", "recruit", "exChronic",
+          "egress", "guideChemo", "lifeH", "cooptUm", "dwellMin"]
 
 
 def cargar_objetivos(ruta):

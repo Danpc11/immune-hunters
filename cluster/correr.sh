@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Corridas largas en un servidor sin gestor de colas.
 #
-# Uso:  bash cluster/correr.sh mecanismos|fases|sobol|barrido|calibrar|signos  [hilos]
+# Uso:  bash cluster/correr.sh mecanismos|fases|sobol|barrido|calibrar|signos|ensayos  [hilos]
 #
 # Todo corre en un solo proceso que reparte el trabajo entre workers, así que no hace falta
 # SLURM ni particionar en tareas. Las corridas escriben incrementalmente y se reanudan, de
@@ -62,6 +62,12 @@ case "$QUE" in
     node analysis/signos.mjs --seeds 8 --generations 20 --last 6 --jobs "$NUCLEOS" \
       --out analysis/signos.csv
     ;;
+  ensayos)
+    # Banco de ensayos virtuales. Marcador de desenlaces conocidos reproducidos; sale con
+    # código 1 si el modelo contradice alguno.
+    node analysis/ensayos.mjs --seeds 8 --generations 20 --last 6 --jobs "$NUCLEOS" \
+      --out analysis/ensayos.csv
+    ;;
   calibrar)
     # Barrera estromal del preset de PDAC contra imagen humana. Repertorio congelado y tejido
     # continuo con rondas de quema: lo que se compara con la imagen es el estado estacionario.
@@ -71,7 +77,7 @@ case "$QUE" in
     python3 analysis/calibrar_score.py analysis/calibracion.csv \
       --objetivos analysis/objetivos_pdac.json --outdir analysis/figs
     ;;
-  *) echo "Opción desconocida: $QUE (mecanismos|fases|sobol|barrido|calibrar|signos)"; exit 1 ;;
+  *) echo "Opción desconocida: $QUE (mecanismos|fases|sobol|barrido|calibrar|signos|ensayos)"; exit 1 ;;
 esac
 
 echo "== listo · $(date -Is) =="

@@ -68,6 +68,19 @@ const RANGOS = {
    * calibrar el influjo ajusta la salida del sistema compensando un caudal de entrada mal
    * puesto, que es la forma más fácil de acertar el número por la razón equivocada. */
   recruit: [0.001, 0.025],
+  /* Agotamiento crónico por paso. Es la hipótesis del escalón: si el agotamiento se acumula
+   * con la exposición a TGF-β e hipoxia durante el tránsito, el que tarda en cruzar llega sin
+   * servir, y la exclusión FUNCIONAL aparece sin necesidad de que nada impida el paso. Por
+   * debajo de 0.0005 la recuperación (0.00035 por paso) se lo come y no hay acumulación. */
+  exChronic: [0, 0.004],
+  // Egreso por paso del efector no comprometido. 0.00012 ≈ 16 h de residencia mediana; el
+  // extremo alto ≈ 4 h. Separa residencia de muerte, que `lifeH` tenía que hacer a la vez.
+  egress: [0, 0.0005],
+  /* Holgura entre vaso y borde del nido al sembrar, µm. Entra al diseño porque resultó ser el
+   * eje que de verdad mueve la exclusión funcional: con 18 µm, 9 de 13 vasos acaban dentro de
+   * la máscara tumoral o en su margen cuando el tumor crece, el linfocito nace pegado al nido y
+   * ningún mecanismo posterior deshace dónde nació. */
+  vesselClearUm: [15, 220],
   // Guía por contacto contra quimiotaxis (Hartmann 2014): el sesgo quimiotáctico se multiplica
   // por 1 − guideChemo·ecm. 0 = la matriz no estorba la quimiotaxis; 1 = en colágeno saturado
   // el linfocito migra pero deja de seguir el gradiente.
@@ -89,6 +102,8 @@ const NOMBRES = Object.keys(RANGOS);
  * velocidad implícita del cruce. */
 const OBS = ["til_mm2", "til_tumor_mm2", "til_margin_mm2", "til_stroma_mm2",
              "til_frac_tumor", "infil_ratio", "til_prox20", "prox20_mm2",
+             "fun_tumor_mm2", "fun_margin_mm2", "fun_stroma_mm2", "fun_frac", "fun_frac_tumor",
+             "egresos",
              "cross_frac", "cross_h", "cross_n", "cross_d0", "cross_desp", "cross_v",
              "cross_muerte",
              "n_agents", "tumor", "kills_per_ctl_day", "area_tumor_mm2",

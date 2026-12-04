@@ -160,9 +160,37 @@ let P=Object.assign({cap:620,genTicks:2300,memory:1,memBonus:1,agLoss:0.0050,
   // comportamiento anterior), 1 = sólo entra quien tiene mmp alta. Es el único mecanismo
   // probado que actúa sobre la ENTRADA al nido y no sobre el tránsito por el estroma.
   bm:0,
+  /* Agotamiento crónico por paso, escalado por TGF-β e hipoxia locales. 0 reproduce el
+   * comportamiento anterior, en el que sólo la sinapsis con PD-L1 agotaba. El término de
+   * recuperación es 0.00035 por paso, así que por debajo de ese orden no hay acumulación neta:
+   * el umbral está dentro del rango de barrido, no fuera. */
+  exChronic:0,
+  // Probabilidad por paso de que un efector no comprometido salga del tejido. 0.00012 ≈ una
+  // residencia mediana de unas 16 h. 0 reproduce el comportamiento anterior, sin salida.
+  egress:0,
+  // Agotamiento por encima del cual el linfocito deja de contar como funcional en los
+  // observables. No altera la dinámica: sólo define qué se cuenta, como lo define el umbral de
+  // positividad de un marcador en un multiplex.
+  exFunc:0.5,
+  // Minutos de rearme tras una lisis, durante los cuales el linfocito no puede volver a
+  // enganchar y se desplaza. 0 reproduce el comportamiento anterior, en el que el nido era un
+  // estado absorbente. Recargar gránulos líticos lleva minutos en un CTL real.
+  rearmMin:0,
+  /* Recuperación basal de energía por paso, escalada por la oxigenación local. Sin ella la
+   * energía del linfocito sólo subía al matar (+0.10 por lisis) y todo lo demás la drenaba, de
+   * modo que el que no alcanzaba una célula tumoral se quedaba sin energía en unas horas: el
+   * estroma era una zona de inanición y el nido el único comedero. Eso fijaba la distribución
+   * espacial estacionaria por supervivencia y no por movilidad, y explica por qué ningún
+   * mecanismo de barrera, retención o quimiocina la movía. Un linfocito en el estroma no se
+   * muere de hambre por no haber matado. 0 reproduce el comportamiento anterior. */
+  feed:0,
   soft0:0.30,glyco0:0.20,   // rasgos mecánicos iniciales del tumor
   wHealthy:3,        // peso del daño al epitelio sano en la aptitud, explícito y barrible
   cxcr4block:0,      // 1 = bloqueo tipo AMD3100: anula la retención por CXCL12
+  // 1 = bloqueo de punto de control tipo anti-PD-1/PD-L1: corta la vía por la que PD-L1 del
+  // tumor agota al linfocito en la sinapsis. Es el mando con el que se simula la terapia, y el
+  // modelo debe reproducir que en monoterapia NO funciona en PDAC.
+  pd1block:0,
   evolve:1,          // 0 = repertorio congelado. Obligatorio al probar intervenciones:
                      // un paciente no puede evolucionar su repertorio en semanas, así que
                      // dejar evolucionar durante la terapia sobreestima la adaptación.
@@ -181,6 +209,9 @@ let P=Object.assign({cap:620,genTicks:2300,memory:1,memBonus:1,agLoss:0.0050,
   // emisión constante el tumor frío atraía igual que el caliente. chemoBasal es la emisión sin
   // inflamación y chemoIfn la que añade el IFN-γ local de las sinapsis.
   chemoBasal:0.30,
+  // Fracción de la extravasación que no depende de CXCL9/10. 0 reproduce el comportamiento
+  // anterior, en el que apagar la quimiocina vaciaba el tejido en vez de enfriarlo.
+  recruitFloor:0,
   chemoIfn:1.50,
   // Tejido continuo. continuo=1: la ronda cierra la actualización del repertorio pero el
   // tejido sigue (tumor, estroma remodelado, efectores vivos). La distribución espacial de
@@ -368,7 +399,7 @@ function initWorld(){
   P=Object.assign({},Pnext);
   const cx=W/2,cy=H/2;
   S.cells=[];S.cafs=[];S.vessels=[];S.tregs=[];S.macs=[];S.fade=[];
-  S.tick=0;S.disseminated=0;S.snapshot=null;
+  S.tick=0;S.disseminated=0;S.egresos=0;S.snapshot=null;
   S.cohorte=[];         // tejido nuevo: la cohorte de cruce del anterior no aplica
 
   /* ---------- Arquitectura: nidos discretos embebidos en estroma ----------
@@ -826,7 +857,7 @@ function stepAgent(a){
       if(a.rec&&a.rec.tc===null){a.rec.tc=a.tFirst;
         a.rec.desp=Math.hypot(a.x-a.rec.x0,a.y-a.rec.y0);}}
     S.ifng[kH]+=0.30*a.g.ifng*(best.k===1?1:0.3);
-    if(best.k===1)a.ex=Math.min(1,a.ex+0.018*best.pdl1*a.g.pd1*(1+tgH)*(1-0.6*a.mem));
+    if(best.k===1)a.ex=Math.min(1,a.ex+0.018*best.pdl1*a.g.pd1*(1-P.pd1block)*(1+tgH)*(1-0.6*a.mem));
     // Citotoxicidad aditiva (Weigelin 2021): golpes subletales que se acumulan y se reparan.
     // La rigidez del sustrato favorece la mecanotransducción del TCR en la sinapsis.
     const mech=0.85+0.3*clamp(stiffness(kH)/10,0,1);
@@ -843,7 +874,22 @@ function stepAgent(a){
         if(best.k===1){a.kills++;a.e=Math.min(1,a.e+0.10);
           a.ks_n++;a.ks_ag+=best.ag?1:0;a.ks_mhc+=best.mhc;}
         else a.hk++;
+        /* Rearme tras la lisis. Antes el linfocito soltaba el enganche pero conservaba el
+         * blanco y podía volver a engancharse en el paso siguiente; dentro de un nido denso
+         * siempre hay un vecino, así que quedaba clavado ahí indefinidamente. Medido: el 76%
+         * de los linfocitos del tejido estaba en sinapsis en cualquier instante, y el nido
+         * funcionaba como estado absorbente. Eso explica por qué ni la anchura del estroma, ni
+         * la membrana basal, ni quitar el gradiente de quimiocina, ni soltar las sinapsis
+         * improductivas movían la distribución: el destino absorbía en todos los casos.
+         *
+         * Recargar gránulos lleva tiempo real, así que el rearme no es un parche: durante él
+         * el linfocito no puede matar y se mueve, que es como sale del nido. */
         a.eng=0;
+        if(P.rearmMin>0){
+          a.tgt=null;a.fail=0;
+          a.refr=Math.max(a.refr,Math.round(P.rearmMin*60/TICK_S));
+          a.h+=Math.PI*(0.5+rng());
+        }
       }
     }
   }else{a.eng=Math.max(0,a.eng-1);a.tgt=null;a.fail=0}
@@ -852,7 +898,35 @@ function stepAgent(a){
     a.fail=0;a.eng=0;a.tgt=null;a.h+=Math.PI*(0.5+rng());
     a.refr=Math.round(P.refractMin*60/TICK_S);
   }
+  /* Agotamiento crónico por residencia en el tejido, y egreso.
+   *
+   * Hasta aquí el agotamiento sólo ocurría en la sinapsis, contra PD-L1: un linfocito que
+   * vagaba por el estroma sin tocar nunca una célula tumoral llegaba al nido tan competente
+   * como al entrar. En PDAC humano ocurre lo contrario —los CD8 del estroma son en buena parte
+   * disfuncionales— y esa diferencia importa porque el modelo mide DÓNDE están los linfocitos
+   * cuando lo que distingue un tumor excluido es dónde están los FUNCIONALES.
+   *
+   * Acoplarlo al TGF-β y a la hipoxia locales lo acopla al tránsito sin inventar un mecanismo
+   * nuevo: el que tarda en cruzar acumula exposición y llega agotado, el que cruza rápido llega
+   * entero. Es la hipótesis de estado estacionario escrita sobre la función y no sobre la
+   * posición, y se puede falsar: si es cierta, la exclusión funcional debe aparecer sin que
+   * haga falta ninguna barrera que impida el paso.
+   */
+  if(P.exChronic>0){
+    const kE=gi(a.x,a.y);
+    a.ex=Math.min(1,a.ex+P.exChronic*(0.30+0.70*S.tgf[kE])*(1-0.45*S.oxy[kE])*(1-0.5*a.mem));
+  }
+  if(P.feed>0)a.e=Math.min(1,a.e+P.feed*(0.25+0.75*S.oxy[gi(a.x,a.y)]));
   a.ex=Math.max(0,a.ex-0.00035);
+  /* Egreso: el efector que no encuentra blanco se va del tejido, no sólo se muere. Sin esta
+   * salida, `lifeH` tenía que hacer de las dos cosas y la única forma de ajustar la densidad
+   * humana era una vida de 3 h, implausible para un linfocito en tejido. Con egreso, `lifeH`
+   * vuelve a significar vida y la residencia la fija este término. No se van los que están en
+   * sinapsis: el que encontró a quién matar se queda. */
+  if(P.egress>0&&!a.eng&&!a.held&&rng()<P.egress){
+    if(a.rec&&a.rec.tEnd===null)a.rec.salida="egreso";
+    matarAgente(a);S.egresos=(S.egresos||0)+1;return;
+  }
   if(a.e<=0)matarAgente(a);
 }
 function stepTregs(){
@@ -972,7 +1046,14 @@ function recruitAgents(){
   if(vivos>=P.maxAgents||!S.genomes)return;
   for(const v of S.vessels){
     const k=gi(v.x,v.y);
-    const quim=Math.tanh(S.chemo[k]*0.02);
+    /* La quimiocina hacía doble trabajo: dirigía al linfocito hacia el nido Y controlaba su
+     * extravasación. Eso impide probar la hipótesis del tumor frío, porque bajar CXCL9/10 para
+     * quitar el gradiente que llama al nido vaciaba también el tejido (con chemoBasal=0 el
+     * campo quedaba en 5.5 linfocitos y no había a quién excluir). Son dos pasos distintos:
+     * la extravasación depende sobre todo de adhesión endotelial, y existe un tráfico basal
+     * que no necesita CXCL9/10. `recruitFloor` es esa fracción independiente de quimiocina. */
+    const quim0=Math.tanh(S.chemo[k]*0.02);
+    const quim=P.recruitFloor+(1-P.recruitFloor)*quim0;
     const ifn=Math.tanh(S.ifng[k]*0.5);
     const dentro=v.intra||v.coopt;
     const adh=(1+1.2*ifn)*(dentro?1-P.anergy*(1-ifn):1);   // IFN-γ activa el endotelio
@@ -1044,10 +1125,10 @@ const MARGIN_UM=50,STROMA_UM=150;
 const PROX_UM=20;
 /** Distancias de cada linfocito vivo al tumor más cercano, fracción en el nido y densidad por compartimento. */
 function spatialSnapshot(){
-  const dists=[];let inNest=0,liveA=0,prox20=0;
+  const dists=[];let inNest=0,liveA=0,prox20=0,funcs=0;
   const porOrigen={periferico:[0,0],intratumoral:[0,0],residente:[0,0]};  // [vivos, en nido]
   const sd=tumorDistanceField();
-  const area=[0,0,0],cnt=[0,0,0];
+  const area=[0,0,0],cnt=[0,0,0],fun=[0,0,0];   // fun: sólo los que siguen siendo funcionales
   const region=d=>d<=0?0:d<=MARGIN_UM?1:d<=STROMA_UM?2:-1;
   for(let k=0;k<NG;k++){const r=region(sd[k]);if(r>=0)area[r]+=G*G/1e6;}
   for(const a of S.agents){
@@ -1063,10 +1144,17 @@ function spatialSnapshot(){
     }
     if(nd<1e9){const dd=Math.sqrt(nd);dists.push(dd);if(dd<=PROX_UM)prox20++;}
     if(dentro)inNest++;
-    const r=region(sd[gi(a.x,a.y)]);if(r>=0)cnt[r]++;
+    // Funcional = agotamiento por debajo del umbral. Es el equivalente del corte de
+    // positividad de PD-1/TOX en un multiplex: el linfocito sigue ahí y se cuenta en la
+    // densidad total, pero ya no cuenta como efector competente.
+    const vivo=a.ex<P.exFunc;
+    if(vivo)funcs++;
+    const r=region(sd[gi(a.x,a.y)]);
+    if(r>=0){cnt[r]++;if(vivo)fun[r]++;}
   }
   const dens=area.map((A,r)=>A>0?cnt[r]/A:null);
-  return {dists,inNest,liveA,porOrigen,dens,area,cnt,prox20};
+  const densF=area.map((A,r)=>A>0?fun[r]/A:null);
+  return {dists,inNest,liveA,porOrigen,dens,densF,area,cnt,fun,prox20,funcs};
 }
 
 /* ===================== Selección ===================== */
@@ -1163,7 +1251,7 @@ function continueWorld(){
   P=Object.assign({},Pnext);
   S.agents=S.agents.filter(a=>!a.dead);
   for(const a of S.agents){a.kills=0;a.hits=0;a.hk=0;a.aliveTicks=0;a.ks_n=0;a.ks_ag=0;a.ks_mhc=0;}
-  S.tick=0;S.snapshot=null;S.disseminated=0;S.relapse=false;S.deck=null;S.recIn=0;S.recOut=0;
+  S.tick=0;S.snapshot=null;S.disseminated=0;S.egresos=0;S.relapse=false;S.deck=null;S.recIn=0;S.recOut=0;
   // La cohorte de cruce es una ventana móvil de las últimas CROSS_RONDAS rondas: acota la
   // memoria y hace que el observable describa el estado estacionario reciente, no la historia
   // completa, que en una corrida larga quedaría dominada por el transitorio inicial.
@@ -1232,6 +1320,21 @@ function endGeneration(cleared){
     // definida, a diferencia del cociente cuando el margen queda vacío
     til_frac_tumor:snap.cnt&&(snap.cnt[0]+snap.cnt[1]+snap.cnt[2])?snap.cnt[0]/(snap.cnt[0]+snap.cnt[1]+snap.cnt[2]):null,
     area_tumor_mm2:snap.area?snap.area[0]:null,
+    /* Lo mismo, contando sólo efectores funcionales. Es lo que de verdad hay que comparar con
+     * imagen humana: en PDAC el estroma puede estar lleno de CD8 que ya no matan, de modo que
+     * un modelo puede acertar la densidad total y seguir equivocado en lo que importa. Estos
+     * observables separan "hay linfocitos" de "hay linfocitos que sirven". */
+    fun_tumor_mm2:snap.densF?snap.densF[0]:null,
+    fun_margin_mm2:snap.densF?snap.densF[1]:null,
+    fun_stroma_mm2:snap.densF?snap.densF[2]:null,
+    // fracción funcional de los que están dentro del nido, y del tejido entero
+    fun_frac:liveA?(snap.funcs||0)/liveA:null,
+    // fracción de los efectores FUNCIONALES que está dentro del nido: el análogo de
+    // til_frac_tumor restringido a los que pueden matar, y el observable que debería separar
+    // un tumor excluido de uno inflamado mejor que el conteo total
+    fun_frac_tumor:snap.fun&&(snap.fun[0]+snap.fun[1]+snap.fun[2])
+      ?snap.fun[0]/(snap.fun[0]+snap.fun[1]+snap.fun[2]):null,
+    egresos:S.egresos||0,
     // Observable de Carstens 2017: fracción de linfocitos vivos a ≤20 µm de una célula tumoral
     til_prox20:liveA?(snap.prox20||0)/liveA:null,
     // y su densidad, que es lo que el estudio reporta por área
