@@ -1,9 +1,11 @@
 # immune-hunters
 
-Neuroevolución de linfocitos virtuales en un microambiente tumoral. Una población de
-células inmunes, cada una con su propia red neuronal, evoluciona por selección a lo largo
-de rondas sucesivas mientras el tumor prolifera, muta y es editado por la presión que
-ellas mismas ejercen.
+Linfocitos virtuales que evolucionan en un microambiente tumoral. Una población de células
+inmunes, cada una con un puñado de rasgos interpretables —proteólisis, deformabilidad del
+núcleo, adhesión, umbral de reconocimiento—, evoluciona por selección a lo largo de rondas
+sucesivas mientras el tumor prolifera, muta y es editado por la presión que ellas mismas
+ejercen. El controlador neuronal con el que empezó el proyecto se retiró tras medir que no
+batía a una caminata sesgada; el porqué está documentado más abajo como resultado negativo.
 
 El modelo corre en dos lugares con **el mismo código**: una página interactiva para
 explorar e inspeccionar, y un arnés de línea de comandos para barridos reproducibles en

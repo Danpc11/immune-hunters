@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!--
+  Puerta de entrada para GitHub Pages.
+
+  El simulador vive en web/index.html y ahí se queda: ese archivo es la fuente única del
+  modelo, de la que tools/extract-core.py extrae sim/core.mjs. Moverlo a la raíz para
+  acomodar a Pages rompería esa cadena, así que la raíz sólo redirige.
+
+  Con Pages sirviendo desde la raíz de la rama, el simulador queda en
+  https://<usuario>.github.io/immune-hunters/web/ y esta página hace que la URL corta
+  (sin /web/) lleve al mismo sitio.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cazadores virtuales · linfocitos que evolucionan en un microambiente tumoral</title>
+<meta name="description" content="Modelo de agentes de linfocitos T y tumor con mecánica del microambiente medida: colágeno, fibras que guían la migración, estrés sólido, CAFs y Tregs.">
+<!-- la redirección va en meta para que funcione también sin JavaScript -->
+<meta http-equiv="refresh" content="0; url=./web/">
+<link rel="canonical" href="./web/">
+<style>
+  :root{color-scheme:light dark}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;
+       font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;padding:2rem}
+  main{max-width:34rem;text-align:center}
+  h1{font-size:1.4rem;margin:0 0 .5rem}
+  p{margin:0 0 1.25rem;opacity:.8}
+  a{color:inherit}
+  .b{display:inline-block;padding:.6rem 1.1rem;border:1px solid currentColor;
+     border-radius:.4rem;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Cazadores virtuales</h1>
+  <p>Linfocitos cuyos rasgos evolucionan dentro de un microambiente tumoral con mecánica
+     medida. Si no se abre solo, entra por aquí:</p>
+  <p><a class="b" href="./web/">Abrir el simulador</a></p>
+  <p style="font-size:.9rem"><a href="https://github.com/Danpc11/immune-hunters">Código y
+     documentación en GitHub</a></p>
+</main>
+</body>
+</html>
