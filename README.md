@@ -500,8 +500,9 @@ Tres de los cinco ensayos esperan que la terapia **no** funcione. No es pesimism
 discriminan, porque cualquier modelo donde la inmunidad mejora al quitarle obstáculos los falla,
 y son los que la clínica ya zanjó.
 
-**Marcador actual: 4 de 6, sin contradicciones** (núcleo `9246a45042b6`, `exChronic` 0.006,
-8 semillas pareadas, 20 rondas):
+**Marcador actual: 4 de 6 con 8 semillas y 3 de 6 con 16, sin contradicciones** (núcleo
+`9246a45042b6`, `exChronic` 0.006, 20 rondas; la tabla es la corrida de 8 semillas y la de 16
+se discute más abajo):
 
 | ensayo | esperado | observado | |
 |---|---|---|---|
@@ -541,6 +542,39 @@ limite de verdad, y los dos mecanismos de acceso que mueven (retención por macr
 CXCL12) son justo los que `signos.mjs` encuentra inertes a su intensidad por omisión. El
 siguiente paso es, por tanto, el barrido de `macroCapt` y de la retención por CXCL12 sobre esta
 base, no más ajuste de `exChronic`.
+
+**Ese barrido se hizo, y los dos mecanismos de acceso quedan descartados como palanca.** Sobre la
+base calibrada, con el banco completo:
+
+| configuración | semillas | marcador | combinaciones contra PD-1 solo | efectores funcionales en nido |
+|---|---|---|---|---|
+| `macroCapt` 0.04–0.20, `macroMin` 25 | 8 | 4/6 en las cuatro | no concluyentes | 0.15–0.16 |
+| `macroCapt` 0.04–0.20, `macroMin` 90 | 8 | 3/6 en las cuatro; 1 contradicho con 0.20 | no concluyentes o contradicha | hasta 0.06 |
+| `icaf` 0.75 | 8 | 5/6 | anti-CSF1R+PD-1 6/8, justo en el umbral | 0.19 |
+| `icaf` 0.55 (el del preset) | 16 | **3/6** | 6/16 y 10/15 | 0.18 |
+| `icaf` 0.65 | 16 | 4/6 | 6/15 y 5/16 | 0.16 |
+| `icaf` 0.75 | 16 | 4/6 | 7/15 y 9/16 | 0.18 |
+| `icaf` 0.85 | 16 | 4/6 | 8/16 y 7/15 | 0.17 |
+
+```bash
+node analysis/ensayos.mjs --base macroCapt=0.20,macroMin=90 --forzar --seeds 8 --generations 20 --last 6
+node analysis/ensayos.mjs --base icaf=0.75 --forzar --seeds 16 --generations 20 --last 6
+```
+
+Retener más tiempo con macrófagos no abre la ventaja de la combinación: apaga la función en el
+nido y termina contradiciendo un ensayo, que es la misma lección de la membrana basal (retener
+frena, no excluye). El 5/6 de `icaf` 0.75 con ocho semillas **no sobrevive a dieciséis**: era la
+semilla número seis cayendo del lado bueno de un efecto de −0.4%. `icaf` no es un eje puro de
+CXCL12 —mueve fibroblastos de miofibroblasto a iCAF, así que también quita colágeno y TGF-β—, y
+la ganancia de la retención por CXCL12 está fija en el núcleo; un eje propio para ella cambiaría
+la huella del núcleo y por eso no se añadió aquí.
+
+**Y la corrección que importa: con dieciséis semillas, el marcador de la base calibrada es 3/6,
+no 4/6.** CXCR4+PD-1 contra CXCR4 solo, que con ocho semillas reproducía 6/8, queda en 10/16. Los
+efectos de las combinaciones son del orden del 1% de la carga tumoral, del mismo tamaño que la
+variación entre semillas, así que el banco con ocho semillas no tiene potencia para separarlos.
+Antes de cualquier otro ajuste el banco necesita o bien más semillas, o bien un desenlace más
+sensible que la carga tumoral media de las últimas rondas.
 
 ### Validaciones de signo: la compuerta antes de creerle nada
 
