@@ -500,9 +500,9 @@ Tres de los cinco ensayos esperan que la terapia **no** funcione. No es pesimism
 discriminan, porque cualquier modelo donde la inmunidad mejora al quitarle obstáculos los falla,
 y son los que la clínica ya zanjó.
 
-**Marcador actual: 4 de 6 con 8 semillas y 3 de 6 con 16, sin contradicciones** (núcleo
-`9246a45042b6`, `exChronic` 0.006, 20 rondas; la tabla es la corrida de 8 semillas y la de 16
-se discute más abajo):
+**Marcador actual: 3 de 6 con 16 y con 32 semillas, sin contradicciones** (núcleo
+`9246a45042b6`, `exChronic` 0.006, 20 rondas). La tabla es la corrida de 8 semillas, que daba
+4/6; más abajo se explica por qué el desenlace no puede separar las combinaciones:
 
 | ensayo | esperado | observado | |
 |---|---|---|---|
@@ -575,6 +575,37 @@ efectos de las combinaciones son del orden del 1% de la carga tumoral, del mismo
 variación entre semillas, así que el banco con ocho semillas no tiene potencia para separarlos.
 Antes de cualquier otro ajuste el banco necesita o bien más semillas, o bien un desenlace más
 sensible que la carga tumoral media de las últimas rondas.
+
+**Con treinta y dos semillas el marcador se confirma en 3/6, y la causa no es de potencia sino
+del desenlace.** CXCR4+PD-1 contra CXCR4 solo queda en 16/32, cara o cruz; las dos combinaciones
+contra PD-1 solo, en 14/31 y 20/31. Lo que lo explica es apagar la inmunidad (`immunity=0`, 16
+semillas): la carga tumoral pasa de 284.7 a 289.8. **Todo el sistema inmune quita ~1.8% de la
+carga**, así que ninguna inmunoterapia puede moverla más que eso. El control está en 284 de un
+`cap` de 300 —el 95% de la capacidad de carga del preset—, y cerca del tope la división logística
+repone casi de inmediato cada célula lisada. La lisis sí responde: el anti-PD-1 la sube de 0.31 a
+0.47 por linfocito por día (+50%, medianas de 32 semillas) sin que la carga se entere.
+
+| brazo (32 semillas, medianas) | tumor | lisis/linfocito/día | efectores funcionales en nido (cél/mm²) |
+|---|---|---|---|
+| control | 284.2 | 0.31 | 9.2 |
+| anti-PD-1 | 282.9 | 0.47 | 21.9 |
+| CXCR4 | 284.9 | 0.31 | 9.1 |
+| CXCR4+PD-1 | 283.3 | 0.46 | 18.8 |
+| PEGPH20 | 289.8 | 0.43 | 12.6 |
+| depletar estroma | 288.6 | 0.47 | 15.4 |
+
+```bash
+node analysis/ensayos.mjs --seeds 32 --generations 20 --last 6 --out data/ensayos32.csv
+node analysis/ensayos.mjs --ensayo checkpoint --base immunity=0 --forzar --seeds 16
+```
+
+Esto cambia la lectura de los tres aciertos: dos de ellos esperan «sin cambio» y se cumplen en
+parte porque el desenlace no puede cambiar por vía inmune; el que sí discrimina es depletar el
+estroma, que actúa por la mecánica del tumor (+2%, 26/32) y no por la inmunidad. **El banco no
+tiene hoy capacidad de juzgar inmunoterapias**, y ajustar mecanismos contra él es ajustar contra
+ruido. Antes de seguir hay que decidir el desenlace: medir lejos de la saturación (menos rondas,
+siembra menor o `cap` mayor) o usar un observable que la inmunidad sí controle, y justificar
+cuál corresponde al desenlace clínico de cada ensayo.
 
 ### Validaciones de signo: la compuerta antes de creerle nada
 
